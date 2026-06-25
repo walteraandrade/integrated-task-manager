@@ -108,7 +108,21 @@ type Digest = {
   decisionCount: number;
 };
 
-type DigestResponse = { digest: Digest; triageItems: TriageItem[]; lastPass: PassRecord | null };
+type JobStatus = {
+  state: "idle" | "running" | "error";
+  startedAt: string | null;
+  finishedAt: string | null;
+  lastError: string | null;
+};
+
+type Jobs = { ingest: JobStatus; pass: JobStatus };
+
+type DigestResponse = {
+  digest: Digest;
+  triageItems: TriageItem[];
+  lastPass: PassRecord | null;
+  jobs: Jobs;
+};
 
 type CaptureScope = "trivial" | "larger";
 
@@ -136,16 +150,7 @@ type CaptureResult = {
 
 type CapturedTasksResponse = { capturedTasks: CapturedTask[] };
 
-type PassResult = PassRecord & { changes: unknown[] };
-
-type IngestSummary = {
-  fetched: number;
-  ingested: number;
-  updated: number;
-  withSentryLink: number;
-  signals: number;
-  triageDebt: number;
-};
+type TriggerResult = { status: string; job: JobStatus };
 
 const fetchDigest = async (): Promise<DigestResponse> => {
   const res = await fetch("/api/digest");
@@ -153,13 +158,16 @@ const fetchDigest = async (): Promise<DigestResponse> => {
   return res.json();
 };
 
-const runIngest = async (): Promise<IngestSummary> => {
+// S13: ingest/pass are non-blocking — the POST returns 202 immediately and the
+// work runs server-side. The button's "running…" state is driven by the polled
+// job status (see DigestRoute), not by this mutation's promise.
+const runIngest = async (): Promise<TriggerResult> => {
   const res = await fetch("/api/ingest", { method: "POST" });
   if (!res.ok) throw new Error(`ingest failed: ${res.status}`);
   return res.json();
 };
 
-const runPass = async (): Promise<PassResult> => {
+const runPass = async (): Promise<TriggerResult> => {
   const res = await fetch("/api/pass", { method: "POST" });
   if (!res.ok) throw new Error(`pass failed: ${res.status}`);
   return res.json();
@@ -728,9 +736,26 @@ function DigestWorklist({ digest }: { digest: Digest }) {
 export function DigestRoute() {
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["digest"] });
-  const digest = useQuery({ queryKey: ["digest"], queryFn: fetchDigest });
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
+  // S13: poll while either background job is running so the UI tracks the job
+  // status (not the trigger's promise). On completion the next poll returns the
+  // fresh results and the running flag clears — no permanently-stuck button.
+  const digest = useQuery({
+    queryKey: ["digest"],
+    queryFn: fetchDigest,
+    refetchInterval: (query) => {
+      const j = query.state.data?.jobs;
+      return j && (j.ingest.state === "running" || j.pass.state === "running") ? 1500 : false;
+    },
+  });
+
+  const ingestRunning = digest.data?.jobs.ingest.state === "running";
+  const passRunning = digest.data?.jobs.pass.state === "running";
+  const ingestError = digest.data?.jobs.ingest.lastError ?? null;
+  const passError = digest.data?.jobs.pass.lastError ?? null;
+
+  // Fire-and-forget triggers: the 202 returns at once and polling takes over.
   const ingest = useMutation({ mutationFn: runIngest, onSuccess: invalidate });
   const pass = useMutation({ mutationFn: runPass, onSuccess: invalidate });
 
@@ -761,11 +786,11 @@ export function DigestRoute() {
     <section>
       <header style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
         <h1>Digest</h1>
-        <button onClick={() => ingest.mutate()} disabled={ingest.isPending}>
-          {ingest.isPending ? "Running ingest…" : "Run ingest"}
+        <button onClick={() => ingest.mutate()} disabled={ingestRunning || ingest.isPending}>
+          {ingestRunning ? "Running ingest…" : "Run ingest"}
         </button>
-        <button onClick={() => pass.mutate()} disabled={pass.isPending}>
-          {pass.isPending ? "Running pass…" : "Run pass"}
+        <button onClick={() => pass.mutate()} disabled={passRunning || pass.isPending}>
+          {passRunning ? "Running pass…" : "Run pass"}
         </button>
         <span style={{ marginLeft: "auto", fontSize: 13, color: "#666" }}>
           {lastPass
@@ -774,14 +799,12 @@ export function DigestRoute() {
         </span>
       </header>
 
-      {pass.isError && <p role="alert">Pass failed: {String(pass.error)}</p>}
-      {pass.isSuccess && (
-        <p>
-          Pass #{pass.data.id} {pass.data.status}: {pass.data.counts.signals} signals,{" "}
-          {pass.data.counts.enriched} enriched, {pass.data.counts.proposed} proposed,{" "}
-          {pass.data.counts.changes} changes.
-        </p>
-      )}
+      {ingest.isError && <p role="alert">Could not start ingest: {String(ingest.error)}</p>}
+      {pass.isError && <p role="alert">Could not start pass: {String(pass.error)}</p>}
+      {ingestError && <p role="alert">Ingest job failed: {ingestError}</p>}
+      {passError && <p role="alert">Pass job failed: {passError}</p>}
+      {passRunning && <p>Pass running in the background…</p>}
+      {ingestRunning && <p>Ingest running in the background…</p>}
 
       {confirmable.length > 0 && (
         <div style={{ display: "flex", gap: 8, margin: "8px 0", alignItems: "center" }}>
@@ -798,15 +821,6 @@ export function DigestRoute() {
             <span role="alert">Batch confirm failed: {String(batchConfirm.error)}</span>
           )}
         </div>
-      )}
-
-      {ingest.isError && <p role="alert">Ingest failed: {String(ingest.error)}</p>}
-      {ingest.isSuccess && (
-        <p>
-          Ingested {ingest.data.ingested} new, updated {ingest.data.updated} (
-          {ingest.data.withSentryLink} with a Sentry link). Resolved into {ingest.data.signals}{" "}
-          Signals ({ingest.data.triageDebt} triage debt).
-        </p>
       )}
 
       {digest.isLoading && <p>Loading…</p>}
