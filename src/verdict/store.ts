@@ -1,6 +1,6 @@
 import type { Db } from "../db/index.ts";
 import { setSignalState } from "../signal/store.ts";
-import { dataMoved, detectRegression } from "./engine.ts";
+import { dataMoved, detectRegression, VERDICTS } from "./engine.ts";
 import type {
   CurrentMetrics,
   MetricsSnapshot,
@@ -123,6 +123,39 @@ export const recordProposed = (
   appendHistory(db, signalId, proposed.verdict, "proposed", proposed.rationale, snapshot, at);
   setSignalState(db, signalId, `proposed:${proposed.verdict}`);
   return getVerdict(db, signalId)!;
+};
+
+// Lead-only manual override. UNLIKE an Owner change, a manual override IS a
+// re-triage: it records a human-authored PROPOSED verdict, which (via
+// recordProposed) resets any prior `confirmed` back to `proposed`, clears
+// confirmed_at, and appends to verdict_history with the current metrics
+// snapshot. NO external write — the lead must still Confirm, keeping the
+// proposed→confirmed gate the single path to Linear. "duplicate" is structural
+// (Signal model) and is rejected; the verdict must be in the taxonomy.
+//
+// There is intentionally NO automated caller (Pass/enrichment/engine never
+// override) — same discipline as Owner.
+export const overrideVerdict = (
+  db: Db,
+  signalId: string,
+  verdict: Verdict,
+  rationale?: string,
+  snapshot: MetricsSnapshot = EMPTY_SNAPSHOT,
+): VerdictState => {
+  if (!(VERDICTS as readonly string[]).includes(verdict)) {
+    throw new Error(`invalid verdict: ${verdict}`);
+  }
+  if ((verdict as string) === "duplicate") {
+    throw new Error("'duplicate' is structural (Signal model), not a manual verdict");
+  }
+  const proposed: ProposedVerdict = {
+    verdict,
+    rationale: rationale && rationale.trim().length > 0
+      ? rationale
+      : "Manual override by lead",
+    basedOn: ["manual-override"],
+  };
+  return recordProposed(db, signalId, proposed, snapshot);
 };
 
 // Flips proposed → confirmed. This is the ONLY path that records a Confirmed

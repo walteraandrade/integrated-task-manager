@@ -192,6 +192,32 @@ const runConfirm = async (signalKey: string): Promise<VerdictState & { writeBack
   return res.json();
 };
 
+const OVERRIDE_VERDICTS = [
+  "actionable",
+  "false-positive",
+  "stale",
+  "monitor",
+  "wontfix",
+  "needs-info",
+] as const;
+
+const overrideVerdict = async (
+  signalKey: string,
+  verdict: string,
+  rationale: string,
+): Promise<VerdictState> => {
+  const res = await fetch(
+    `/api/triage-items/${encodeURIComponent(signalKey)}/verdict`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ verdict, rationale: rationale.trim() || undefined }),
+    },
+  );
+  if (!res.ok) throw new Error(`override failed: ${res.status}`);
+  return res.json();
+};
+
 const setOwner = async (
   signalKey: string,
   owner: string | null,
@@ -310,6 +336,52 @@ function VerdictPanel({ verdict }: { verdict: VerdictState }) {
       {verdict.rationale && (
         <p style={{ margin: "4px 0 0", fontSize: 13, color: "#444" }}>{verdict.rationale}</p>
       )}
+    </div>
+  );
+}
+
+// Lead-only manual override. UNLIKE Owner, this IS a re-triage: it records a
+// human-authored PROPOSED verdict and resets any prior confirm to proposed.
+// "duplicate" is intentionally NOT offered (structural via the Signal model).
+// No write-back here — the lead still Confirms.
+function OverrideControl({ item }: { item: TriageItem }) {
+  const queryClient = useQueryClient();
+  const [verdict, setVerdict] = useState<string>(item.verdict?.verdict ?? "actionable");
+  const [rationale, setRationale] = useState("");
+  const override = useMutation({
+    mutationFn: () => overrideVerdict(item.signalId, verdict, rationale),
+    onSuccess: () => {
+      setRationale("");
+      queryClient.invalidateQueries({ queryKey: ["digest"] });
+    },
+  });
+
+  return (
+    <div
+      style={{
+        marginTop: 8,
+        display: "flex",
+        gap: 6,
+        alignItems: "center",
+        flexWrap: "wrap",
+        fontSize: 13,
+      }}
+    >
+      <strong>Override verdict:</strong>
+      <select value={verdict} onChange={(e) => setVerdict(e.target.value)}>
+        {OVERRIDE_VERDICTS.map((v) => <option key={v} value={v}>{v}</option>)}
+      </select>
+      <input
+        type="text"
+        value={rationale}
+        placeholder="rationale (optional)"
+        onChange={(e) => setRationale(e.target.value)}
+        style={{ flex: 1, minWidth: 140 }}
+      />
+      <button onClick={() => override.mutate()} disabled={override.isPending}>
+        {override.isPending ? "Saving…" : "Set verdict"}
+      </button>
+      {override.isError && <span role="alert">Override failed: {String(override.error)}</span>}
     </div>
   );
 }
@@ -581,6 +653,7 @@ function TriageItemCard(
       {confirm.isError && <p role="alert">Confirm failed: {String(confirm.error)}</p>}
       {item.enrichment && <EnrichmentDetail enrichment={item.enrichment} />}
       {item.verdict && <VerdictPanel verdict={item.verdict} />}
+      <OverrideControl item={item} />
       {item.verdict?.verdict === "actionable" && <OwnerControl item={item} />}
       {item.writeBack.length > 0 && (
         <div style={{ marginTop: 6, fontSize: 12, color: "#1a7f37" }}>

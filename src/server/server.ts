@@ -10,9 +10,11 @@ import {
 } from "../signal/merge-store.ts";
 import { enrichSignal } from "../enrichment/service.ts";
 import { listEnrichments } from "../enrichment/store.ts";
-import { confirmBatch, confirmOne, proposeVerdict } from "../verdict/service.ts";
+import { confirmBatch, confirmOne, overrideOne, proposeVerdict } from "../verdict/service.ts";
 import { assignOwner } from "../owner/service.ts";
 import { listVerdicts } from "../verdict/store.ts";
+import { VERDICTS } from "../verdict/engine.ts";
+import type { Verdict } from "../verdict/engine.ts";
 import { listMarkers, writeBackSignal } from "../writeback/writeback.ts";
 import { runPass } from "../pass/orchestrator.ts";
 import { latestPass } from "../pass/store.ts";
@@ -29,6 +31,7 @@ const MERGE_DISMISS_RE = /^\/api\/merge-suggestions\/(\d+)\/dismiss$/;
 const ENRICH_RE = /^\/api\/triage-items\/([^/]+)\/enrich$/;
 const PROPOSE_RE = /^\/api\/triage-items\/([^/]+)\/propose$/;
 const CONFIRM_RE = /^\/api\/triage-items\/([^/]+)\/confirm$/;
+const VERDICT_RE = /^\/api\/triage-items\/([^/]+)\/verdict$/;
 const WRITEBACK_RE = /^\/api\/triage-items\/([^/]+)\/writeback$/;
 const OWNER_RE = /^\/api\/triage-items\/([^/]+)\/owner$/;
 const CAPTURED_CLOSE_RE = /^\/api\/captured-tasks\/([^/]+)\/close$/;
@@ -219,6 +222,30 @@ const handleApi = async (
     if (!verdict) return json({ error: "no_verdict", signalKey }, 404);
     const writeBack = await writeBackSignal(db, selectLinearPort(config), signalKey);
     return json({ ...verdict, writeBack: writeBack ?? null });
+  }
+
+  // Lead-only manual override: set any of the 6 verdicts as a human-authored
+  // PROPOSED re-triage (resets any prior confirm to proposed). NO write-back
+  // here — the lead still Confirms, keeping proposed→confirmed the single gate
+  // to Linear. "duplicate" / non-taxonomy verdicts → 400.
+  const verdictMatch = pathname.match(VERDICT_RE);
+  if (verdictMatch && req.method === "POST") {
+    const signalKey = decodeURIComponent(verdictMatch[1]);
+    const body = await req.json().catch(() => null) as
+      | { verdict?: unknown; rationale?: unknown }
+      | null;
+    const verdict = body?.verdict;
+    if (
+      typeof verdict !== "string" ||
+      verdict === "duplicate" ||
+      !(VERDICTS as readonly string[]).includes(verdict)
+    ) {
+      return json({ error: "invalid_verdict", allowed: VERDICTS }, 400);
+    }
+    const rationale = typeof body?.rationale === "string" ? body.rationale : undefined;
+    const result = overrideOne(db, signalKey, verdict as Verdict, rationale);
+    if (!result) return json({ error: "signal_not_found", signalKey }, 404);
+    return json(result);
   }
 
   // Lead-only: set/change/clear the Owner of an actionable item. Maps to the
