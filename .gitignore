@@ -1,0 +1,21 @@
+# Deno
+.deno/
+deno.lock.bak
+
+# Node / Vite (web SPA)
+node_modules/
+web/dist/
+web/node_modules/
+
+# Local data / secrets
+*.db
+*.db-shm
+*.db-wal
+data/
+.env
+.env.local
+
+# Editor / OS
+.DS_Store
+.idea/
+*.log
