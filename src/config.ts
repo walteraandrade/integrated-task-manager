@@ -3,6 +3,7 @@ export type Config = {
   readonly hostname: string;
   readonly dbPath: string;
   readonly webDir: string;
+  readonly passStaleHours: number;
   readonly linearMcpUrl: string | undefined;
   readonly sentryMcpUrl: string | undefined;
   readonly posthogMcpUrl: string | undefined;
@@ -19,6 +20,7 @@ export const loadConfig = (env: { get(key: string): string | undefined } = Deno.
   hostname: env.get("HOST") ?? "127.0.0.1",
   dbPath: env.get("DB_PATH") ?? "./data/overlay.db",
   webDir: env.get("WEB_DIR") ?? "./web/dist",
+  passStaleHours: num(env.get("PASS_STALE_HOURS"), 12),
   linearMcpUrl: env.get("LINEAR_MCP_URL") || undefined,
   sentryMcpUrl: env.get("SENTRY_MCP_URL") || undefined,
   posthogMcpUrl: env.get("POSTHOG_MCP_URL") || undefined,

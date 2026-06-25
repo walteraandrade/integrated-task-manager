@@ -1,6 +1,6 @@
 import type { Db } from "../db/index.ts";
 import type { OverlayIssue } from "../overlay/store.ts";
-import { type ResolveResult, resolve, type Signal, type SignalState } from "./resolver.ts";
+import { resolve, type ResolveResult, type Signal, type SignalState } from "./resolver.ts";
 import { listOverlayIssues } from "../overlay/store.ts";
 
 export type TriageItem = {

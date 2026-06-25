@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import type { EnrichmentSummary } from "../enrichment/summary.ts";
-import { propose, VERDICTS, type VerdictHistoryEntry } from "./engine.ts";
+import { propose, type VerdictHistoryEntry, VERDICTS } from "./engine.ts";
 
 const NOW = Date.parse("2026-06-25T00:00:00.000Z");
 

@@ -11,8 +11,7 @@ const readFile = async (path: string): Promise<Uint8Array<ArrayBuffer> | null> =
   }
 };
 
-const typeFor = (path: string): string =>
-  contentType(extname(path)) ?? "application/octet-stream";
+const typeFor = (path: string): string => contentType(extname(path)) ?? "application/octet-stream";
 
 const safeJoin = (root: string, pathname: string): string => {
   const rel = normalize(decodeURIComponent(pathname)).replace(/^(\.\.(\/|\\|$))+/, "");

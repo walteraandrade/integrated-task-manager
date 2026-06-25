@@ -75,7 +75,19 @@ type TriageItem = {
   writeBack: WriteBackMarker[];
 };
 
-type DigestResponse = { triageItems: TriageItem[] };
+type PassRecord = {
+  id: number;
+  startedAt: string;
+  finishedAt: string | null;
+  status: "success" | "failed";
+  counts: { signals: number; enriched: number; proposed: number; changes: number };
+  summary: string | null;
+  error: string | null;
+};
+
+type DigestResponse = { triageItems: TriageItem[]; lastPass: PassRecord | null };
+
+type PassResult = PassRecord & { changes: unknown[] };
 
 type IngestSummary = {
   fetched: number;
@@ -95,6 +107,12 @@ const fetchDigest = async (): Promise<DigestResponse> => {
 const runIngest = async (): Promise<IngestSummary> => {
   const res = await fetch("/api/ingest", { method: "POST" });
   if (!res.ok) throw new Error(`ingest failed: ${res.status}`);
+  return res.json();
+};
+
+const runPass = async (): Promise<PassResult> => {
+  const res = await fetch("/api/pass", { method: "POST" });
+  if (!res.ok) throw new Error(`pass failed: ${res.status}`);
   return res.json();
 };
 
@@ -308,8 +326,10 @@ export function DigestRoute() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const ingest = useMutation({ mutationFn: runIngest, onSuccess: invalidate });
+  const pass = useMutation({ mutationFn: runPass, onSuccess: invalidate });
 
   const triageItems = digest.data?.triageItems ?? [];
+  const lastPass = digest.data?.lastPass ?? null;
   const confirmable = triageItems.filter((i) => i.verdict?.status === "proposed");
 
   const batchConfirm = useMutation({
@@ -332,12 +352,29 @@ export function DigestRoute() {
 
   return (
     <section>
-      <header>
+      <header style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
         <h1>Digest</h1>
         <button onClick={() => ingest.mutate()} disabled={ingest.isPending}>
           {ingest.isPending ? "Running ingest…" : "Run ingest"}
         </button>
+        <button onClick={() => pass.mutate()} disabled={pass.isPending}>
+          {pass.isPending ? "Running pass…" : "Run pass"}
+        </button>
+        <span style={{ marginLeft: "auto", fontSize: 13, color: "#666" }}>
+          {lastPass
+            ? `last pass: ${new Date(lastPass.finishedAt ?? lastPass.startedAt).toLocaleString()} · ${lastPass.counts.changes} changes`
+            : "no pass yet"}
+        </span>
       </header>
+
+      {pass.isError && <p role="alert">Pass failed: {String(pass.error)}</p>}
+      {pass.isSuccess && (
+        <p>
+          Pass #{pass.data.id} {pass.data.status}: {pass.data.counts.signals} signals,{" "}
+          {pass.data.counts.enriched} enriched, {pass.data.counts.proposed} proposed,{" "}
+          {pass.data.counts.changes} changes.
+        </p>
+      )}
 
       {confirmable.length > 0 && (
         <div style={{ display: "flex", gap: 8, margin: "8px 0", alignItems: "center" }}>

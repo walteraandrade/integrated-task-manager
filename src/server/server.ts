@@ -8,6 +8,8 @@ import { listEnrichments } from "../enrichment/store.ts";
 import { confirmBatch, confirmOne, proposeVerdict } from "../verdict/service.ts";
 import { listVerdicts } from "../verdict/store.ts";
 import { listMarkers, writeBackSignal } from "../writeback/writeback.ts";
+import { runPass } from "../pass/orchestrator.ts";
+import { latestPass } from "../pass/store.ts";
 import { serveStatic } from "./static.ts";
 
 const ENRICH_RE = /^\/api\/triage-items\/([^/]+)\/enrich$/;
@@ -33,6 +35,11 @@ const handleApi = async (
     return json(summary);
   }
 
+  if (pathname === "/api/pass" && req.method === "POST") {
+    const { pass, changes } = await runPass(db, config);
+    return json({ ...pass, changes });
+  }
+
   if (pathname === "/api/digest" && req.method === "GET") {
     const enrichments = listEnrichments(db);
     const verdicts = listVerdicts(db);
@@ -42,7 +49,7 @@ const handleApi = async (
       verdict: verdicts.get(item.signalId) ?? null,
       writeBack: listMarkers(db, item.signalId),
     }));
-    return json({ triageItems });
+    return json({ triageItems, lastPass: latestPass(db) ?? null });
   }
 
   if (pathname === "/api/triage-items/confirm" && req.method === "POST") {

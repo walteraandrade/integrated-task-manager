@@ -4,11 +4,7 @@ import { createFixtureLinearPort } from "./fixture-adapter.ts";
 import { createMcpLinearPort } from "./mcp-adapter.ts";
 
 export type { LinearPort, RawLinearAttachment, RawLinearIssue } from "./port.ts";
-export type {
-  FixtureLinearPort,
-  RecordedComment,
-  RecordedStatus,
-} from "./fixture-adapter.ts";
+export type { FixtureLinearPort, RecordedComment, RecordedStatus } from "./fixture-adapter.ts";
 
 export const selectLinearPort = (config: Config): LinearPort => {
   if (config.linearMcpUrl) {

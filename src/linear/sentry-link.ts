@@ -5,8 +5,7 @@ export type SentryRef = {
   readonly sentryIssueId: string;
 };
 
-const isSentryHost = (host: string): boolean =>
-  host === "sentry.io" || host.endsWith(".sentry.io");
+const isSentryHost = (host: string): boolean => host === "sentry.io" || host.endsWith(".sentry.io");
 
 const issueIdFromPath = (pathname: string): string | undefined => {
   const segments = pathname.split("/").filter((s) => s.length > 0);

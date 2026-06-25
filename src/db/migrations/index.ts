@@ -5,10 +5,19 @@ import * as m0003 from "./0003_signal_grouping.ts";
 import * as m0004 from "./0004_enrichment.ts";
 import * as m0005 from "./0005_verdict.ts";
 import * as m0006 from "./0006_writeback.ts";
+import * as m0007 from "./0007_pass.ts";
 
 export type Migration = {
   readonly id: string;
   readonly up: (db: Db) => void;
 };
 
-export const migrations: readonly Migration[] = [m0001, m0002, m0003, m0004, m0005, m0006];
+export const migrations: readonly Migration[] = [
+  m0001,
+  m0002,
+  m0003,
+  m0004,
+  m0005,
+  m0006,
+  m0007,
+];

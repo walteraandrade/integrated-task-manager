@@ -53,13 +53,16 @@ Deno.test("enrich: produces sentry metrics + root-cause text from mocked ports",
   const items = await setupItems();
   const item = items.find((i) => i.strongKey === "sentry:4509876543")!;
 
-  const summary = await enrich(item, ports(mockPostHog({
-    occurrences: 5,
-    users: 3,
-    sessions: 4,
-    firstSeen: null,
-    lastSeen: null,
-  })));
+  const summary = await enrich(
+    item,
+    ports(mockPostHog({
+      occurrences: 5,
+      users: 3,
+      sessions: 4,
+      firstSeen: null,
+      lastSeen: null,
+    })),
+  );
 
   assertEquals(summary.skipped, false);
   assertEquals(summary.sentry?.sentryIssueId, "4509876543");

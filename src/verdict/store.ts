@@ -1,11 +1,6 @@
 import type { Db } from "../db/index.ts";
 import { setSignalState } from "../signal/store.ts";
-import type {
-  MetricsSnapshot,
-  ProposedVerdict,
-  Verdict,
-  VerdictHistoryEntry,
-} from "./engine.ts";
+import type { MetricsSnapshot, ProposedVerdict, Verdict, VerdictHistoryEntry } from "./engine.ts";
 
 const EMPTY_SNAPSHOT: MetricsSnapshot = { events: null, lastSeen: null, fingerprint: null };
 

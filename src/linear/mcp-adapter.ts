@@ -59,7 +59,7 @@ const mapIssue = (issue: McpIssue): RawLinearIssue => {
 };
 
 const extractIssues = (result: unknown): readonly McpIssue[] => {
-  const content = (result as { structuredContent?: unknown; content?: unknown });
+  const content = result as { structuredContent?: unknown; content?: unknown };
   const structured = content.structuredContent;
   if (Array.isArray(structured)) return structured as McpIssue[];
   if (structured && Array.isArray((structured as { issues?: unknown }).issues)) {

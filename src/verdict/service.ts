@@ -2,12 +2,7 @@ import type { Db } from "../db/index.ts";
 import { getEnrichment } from "../enrichment/store.ts";
 import { listTriageItems } from "../signal/store.ts";
 import { propose, snapshotOf } from "./engine.ts";
-import {
-  confirmVerdict,
-  getVerdictHistory,
-  recordProposed,
-  type VerdictState,
-} from "./store.ts";
+import { confirmVerdict, getVerdictHistory, recordProposed, type VerdictState } from "./store.ts";
 
 // Computes + records a Proposed Verdict. Side-effect-free w.r.t. Linear: only
 // the local Overlay is touched. Safe to run unattended (S06 Pass calls this).

@@ -83,7 +83,9 @@ export const propose = (
   if (age !== null && age > STALE_AFTER_DAYS) {
     return {
       verdict: "stale",
-      rationale: `Last seen ${Math.round(age)}d ago (> ${STALE_AFTER_DAYS}d); likely no longer occurring.`,
+      rationale: `Last seen ${
+        Math.round(age)
+      }d ago (> ${STALE_AFTER_DAYS}d); likely no longer occurring.`,
       basedOn: [...basedOn, "age"],
     };
   }
@@ -105,7 +107,8 @@ export const propose = (
   if (users === 0 && events !== null && events > 0) {
     return {
       verdict: "monitor",
-      rationale: `0 users but ${events} events — ambiguous (backend errors can have 0 users). Watch before dispatching.`,
+      rationale:
+        `0 users but ${events} events — ambiguous (backend errors can have 0 users). Watch before dispatching.`,
       basedOn,
     };
   }
