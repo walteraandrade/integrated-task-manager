@@ -195,12 +195,26 @@ tools remain `save_comment`/`save_issue` (`src/linear/claude-adapter.ts`).
 `save_issue`. This is the upstream cause of the S14 "identifier-as-id" problem; the
 write tools accept the identifier as `issueId` so the transport works regardless.
 
-**Not run live:** Part C (idempotency gate) and Part D (full confirm→write-back).
-Both are app-side (`writeback` content-hash markers) and unit-tested; the gate runs
-**before** the port, so its behavior is identical live vs mock. Part D additionally
-needs a Sentry-linked throwaway issue + live enrichment. After the two fixes, a
-real confirm now completes all three writes cleanly.
+**Part C/D (idempotency gate + gated write-back) — verified live** against
+throwaway ENG-218. Seeded a temp overlay DB via the real store functions (Signal +
+enrichment + override→confirm to a confirmed `actionable` verdict), then called the
+real `writeBackSignal` against the **live** `claude -p` Linear port **twice**:
+- #1 → `wrote:true`, posted one comment (id `9c61e4da…`) + status Todo.
+- #2 → `wrote:false`, every receipt `skipped:true`, **same** commentId — no second
+  post. Confirmed via `list_comments`: **exactly one** comment on ENG-218.
+This proves the app-side `writeback` content-hash gate prevents a duplicate live
+post. (Enrichment was seeded synthetically — the gate runs before the port, so the
+idempotency proof is independent of how enrichment was produced.)
 
-**Verdict:** write path safe to rely on **after** the two fixes above (re-verified —
-addComment/setStatus/setAssignee/createIssue/closeIssue all pass live). Recommend a
-follow-up to run Part D end-to-end once on a Sentry-linked throwaway.
+**Sentry-link parser observation (follow-up, NOT fixed).** `parseSentryLink`
+requires a **numeric** id after `/issues/` (`/^\d+$/`), but the Sentry MCP /
+typical Sentry UI uses the **shortId** form (e.g. `…/issues/API-3X`). A real
+shortId attachment link would fail to produce a strong-match key, so the issue
+would not form a Sentry-keyed Signal. Confirm the actual Sentry→Linear attachment
+URL format before relying on live ingest forming Signals; may warrant accepting
+shortId links. (Decoupled from this run by seeding the join key directly.)
+
+**Verdict:** write path + idempotency gate **safe to rely on** after the two S17
+fixes — all of addComment/setStatus/setAssignee/createIssue/closeIssue and the
+confirm→write-back→re-confirm cycle pass live. Remaining follow-up: the Sentry-link
+shortId-vs-numeric parser question above.
