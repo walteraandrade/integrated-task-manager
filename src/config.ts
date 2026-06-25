@@ -1,0 +1,18 @@
+export type Config = {
+  readonly port: number;
+  readonly hostname: string;
+  readonly dbPath: string;
+  readonly webDir: string;
+};
+
+const num = (value: string | undefined, fallback: number): number => {
+  const parsed = value === undefined ? NaN : Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
+export const loadConfig = (env: { get(key: string): string | undefined } = Deno.env): Config => ({
+  port: num(env.get("PORT"), 8787),
+  hostname: env.get("HOST") ?? "127.0.0.1",
+  dbPath: env.get("DB_PATH") ?? "./data/overlay.db",
+  webDir: env.get("WEB_DIR") ?? "./web/dist",
+});
