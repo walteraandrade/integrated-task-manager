@@ -70,6 +70,43 @@ Deno.test("mapIngestResult: tolerates missing optional fields", () => {
   assertEquals(i.sentryIssueId, undefined);
 });
 
+Deno.test("mapIngestResult: recovers identifier-shaped id by swapping in the UUID", () => {
+  const [i] = mapIngestResult([
+    {
+      id: "ENG-198",
+      identifier: "a1b2c3d4-1111-2222-3333-444455556666",
+      title: "Swapped fields",
+      attachments: [{ title: "Sentry", url: "https://smarthow.sentry.io/issues/12345/" }],
+    },
+  ]);
+  assertEquals(i.id, "a1b2c3d4-1111-2222-3333-444455556666");
+  assertEquals(i.identifier, "ENG-198");
+  assertEquals(i.sentryIssueId, "12345");
+});
+
+Deno.test("mapIngestResult: identifier-shaped id with no UUID is kept (not mis-keyed away)", () => {
+  const issues = mapIngestResult([
+    { id: "ENG-200", identifier: "ENG-200", title: "Both identifier-shaped" },
+  ]);
+  assertEquals(issues.length, 1);
+  assertEquals(issues[0].id, "ENG-200");
+  assertEquals(issues[0].identifier, "ENG-200");
+});
+
+Deno.test("mapIngestResult: keeps an issue whose attachment is missing its url", () => {
+  const issues = mapIngestResult([
+    {
+      id: "lin_9",
+      identifier: "ERR-9",
+      title: "No-url attachment",
+      attachments: [{ title: "Sentry" }, { url: "https://smarthow.sentry.io/issues/777/" }],
+    },
+  ]);
+  assertEquals(issues.length, 1);
+  assertEquals(issues[0].attachments.length, 1);
+  assertEquals(issues[0].sentryIssueId, "777");
+});
+
 Deno.test("addComment: carries exact id + body, write-only tools, parses commentId", async () => {
   const { run, calls } = mockRunner({ commentId: "cmt_99" });
   const receipt = await createClaudeLinearPort(run).addComment("issue_42", "the body here");
@@ -131,4 +168,13 @@ Deno.test("ingest: uses read-only tools (never the write tools)", async () => {
   for (const tool of calls[0].allowedTools) {
     assert(!tool.includes("save_"), `read path must not allow write tool ${tool}`);
   }
+});
+
+Deno.test("ingest: prompt demands UUID id (not identifier) and the Sentry url verbatim", async () => {
+  const { run, calls } = mockRunner([]);
+  await createClaudeLinearPort(run).ingest();
+  const p = calls[0].prompt;
+  assert(/UUID/i.test(p), "prompt must demand the UUID id");
+  assert(/identifier/i.test(p), "prompt must distinguish the identifier");
+  assert(/verbatim/i.test(p) && /sentry/i.test(p), "prompt must require the Sentry url verbatim");
 });
