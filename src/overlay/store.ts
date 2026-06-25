@@ -11,6 +11,7 @@ export type OverlayIssue = {
   readonly status: string | null;
   readonly sentryLink: string | null;
   readonly sentryIssueId: string | null;
+  readonly signalId: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 };
@@ -25,6 +26,7 @@ type OverlayRow = {
   readonly status: string | null;
   readonly sentry_link: string | null;
   readonly sentry_issue_id: string | null;
+  readonly signal_id: string | null;
   readonly linear_created_at: string | null;
   readonly linear_updated_at: string | null;
 };
@@ -39,6 +41,7 @@ const toOverlayIssue = (row: OverlayRow): OverlayIssue => ({
   status: row.status,
   sentryLink: row.sentry_link,
   sentryIssueId: row.sentry_issue_id,
+  signalId: row.signal_id,
   createdAt: row.linear_created_at ?? "",
   updatedAt: row.linear_updated_at ?? "",
 });
@@ -87,7 +90,7 @@ export const upsertOverlayIssue = (db: Db, issue: RawLinearIssue): void => {
 export const listOverlayIssues = (db: Db): readonly OverlayIssue[] => {
   const rows = db.prepare(
     `SELECT id, linear_issue_id, identifier, title, priority, labels, status,
-            sentry_link, sentry_issue_id, linear_created_at, linear_updated_at
+            sentry_link, sentry_issue_id, signal_id, linear_created_at, linear_updated_at
      FROM overlay_issue
      ORDER BY linear_updated_at DESC`,
   ).all() as OverlayRow[];

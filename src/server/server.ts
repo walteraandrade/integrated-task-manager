@@ -2,7 +2,7 @@ import type { Config } from "../config.ts";
 import type { Db } from "../db/index.ts";
 import { selectLinearPort } from "../linear/index.ts";
 import { runIngest } from "../overlay/ingest.ts";
-import { listOverlayIssues } from "../overlay/store.ts";
+import { listTriageItems } from "../signal/store.ts";
 import { serveStatic } from "./static.ts";
 
 const json = (body: unknown, status = 200): Response =>
@@ -24,7 +24,7 @@ const handleApi = async (
   }
 
   if (pathname === "/api/digest" && req.method === "GET") {
-    return json({ issues: listOverlayIssues(db) });
+    return json({ triageItems: listTriageItems(db) });
   }
 
   return json({ error: "not_found", path: pathname }, 404);
