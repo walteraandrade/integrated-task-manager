@@ -30,12 +30,17 @@ const WRITE_TOOLS = [
 ];
 
 const INGEST_PROMPT = [
-  `List the error-stream issues for the Linear team ${TEAM}.`,
-  "For EACH issue, also fetch its attachments so any Sentry deep-link is captured.",
+  `List the error-stream issues for the Linear team ${TEAM} with list_issues.`,
+  "Prefer the attachments returned inline by list_issues; only fall back to",
+  "get_attachment for an issue when list_issues gave it none — fewer round-trips.",
   "Return ONLY a strict JSON array (no prose, no code fences) where each element is:",
   '{"id":string,"identifier":string,"title":string,"priority":number|null,',
   '"labels":string[],"status":string|null,"createdAt":string,"updatedAt":string,',
   '"attachments":[{"title":string,"url":string}]}.',
+  '"id" MUST be the Linear UUID (e.g. "a1b2c3d4-..."), NOT the human identifier.',
+  '"identifier" is the human key (e.g. "ENG-198"). Never put the identifier in "id".',
+  'For EACH attachment copy its "url" VERBATIM. The Sentry deep-link is REQUIRED',
+  "when the issue has one — never omit or paraphrase it.",
   "createdAt/updatedAt are ISO-8601 strings. status is the workflow state name.",
   "If there are no issues, return [].",
 ].join(" ");
@@ -53,7 +58,9 @@ type RawIssueShape = {
   readonly attachments?: unknown;
 };
 
-const str = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
+const str = (
+  v: unknown,
+): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
 
 const labelName = (l: unknown): string =>
   typeof l === "string" ? l : str((l as { name?: unknown })?.name) ?? "";
@@ -74,40 +81,77 @@ const toAttachment = (a: unknown): RawLinearAttachment | undefined => {
   };
 };
 
-const mapIssue = (raw: RawIssueShape): RawLinearIssue | null => {
-  const id = str(raw.id);
-  const identifier = str(raw.identifier);
-  if (!id || !identifier) return null;
+const IDENTIFIER_RE = /^[A-Z]+-\d+$/;
+const looksLikeIdentifier = (v: string): boolean => IDENTIFIER_RE.test(v);
+
+type MapOutcome =
+  | { readonly kind: "ok"; readonly issue: RawLinearIssue; readonly recovered: boolean }
+  | { readonly kind: "dropped" };
+
+// The live `claude -p` ingest nondeterministically swaps the UUID `id` for the
+// human `identifier` (ADR 0007). Recover when `identifier` carries the real UUID;
+// otherwise keep the row but mark it recovered so the count surfaces in the log.
+const resolveIds = (
+  id: string,
+  identifier: string,
+): { readonly id: string; readonly identifier: string; readonly recovered: boolean } => {
+  if (!looksLikeIdentifier(id)) return { id, identifier, recovered: false };
+  if (!looksLikeIdentifier(identifier)) return { id: identifier, identifier: id, recovered: true };
+  return { id, identifier, recovered: true };
+};
+
+const mapIssue = (raw: RawIssueShape): MapOutcome => {
+  const rawId = str(raw.id);
+  const rawIdentifier = str(raw.identifier);
+  if (!rawId || !rawIdentifier) return { kind: "dropped" };
+  const { id, identifier, recovered } = resolveIds(rawId, rawIdentifier);
   const attachments = (Array.isArray(raw.attachments) ? raw.attachments : [])
     .map(toAttachment)
     .filter((a): a is RawLinearAttachment => a !== undefined);
   const ref = findSentryRef(attachments);
   const now = new Date().toISOString();
   return {
-    id,
-    identifier,
-    title: str(raw.title) ?? "",
-    priority: typeof raw.priority === "number" ? raw.priority : null,
-    labels: (Array.isArray(raw.labels) ? raw.labels : []).map(labelName).filter((n) => n.length > 0),
-    status: stateName(raw),
-    createdAt: str(raw.createdAt) ?? now,
-    updatedAt: str(raw.updatedAt) ?? now,
-    attachments,
-    sentryLink: ref?.sentryLink,
-    sentryIssueId: ref?.sentryIssueId,
+    kind: "ok",
+    recovered,
+    issue: {
+      id,
+      identifier,
+      title: str(raw.title) ?? "",
+      priority: typeof raw.priority === "number" ? raw.priority : null,
+      labels: (Array.isArray(raw.labels) ? raw.labels : []).map(labelName).filter((n) =>
+        n.length > 0
+      ),
+      status: stateName(raw),
+      createdAt: str(raw.createdAt) ?? now,
+      updatedAt: str(raw.updatedAt) ?? now,
+      attachments,
+      sentryLink: ref?.sentryLink,
+      sentryIssueId: ref?.sentryIssueId,
+    },
   };
 };
 
 export const mapIngestResult = (result: unknown): readonly RawLinearIssue[] => {
-  if (!Array.isArray(result)) return [];
-  return result.map(mapIssue).filter((i): i is RawLinearIssue => i !== null);
+  if (!Array.isArray(result)) {
+    console.info("linear ingest: result not an array — 0 issues");
+    return [];
+  }
+  const outcomes = result.map(mapIssue);
+  const issues = outcomes.flatMap((o) => (o.kind === "ok" ? [o.issue] : []));
+  const dropped = outcomes.length - issues.length;
+  const recovered = outcomes.filter((o) => o.kind === "ok" && o.recovered).length;
+  console.info(
+    `linear ingest: ${issues.length} kept, ${recovered} id-recovered, ${dropped} dropped` +
+      ` (of ${outcomes.length})`,
+  );
+  return issues;
 };
 
 const commentPrompt = (issueId: string, body: string): string =>
   [
     `Add a comment to the Linear issue with EXACT id "${issueId}".`,
     "The comment body is delimited by <body></body> below; post it verbatim.",
-    "Return ONLY strict JSON: {\"commentId\":string}.",
+    'Return ONLY strict JSON: {"commentId":string}.',
     "<body>",
     body,
     "</body>",
@@ -116,7 +160,7 @@ const commentPrompt = (issueId: string, body: string): string =>
 const statusPrompt = (issueId: string, status: string): string =>
   [
     `Set the workflow state of the Linear issue with EXACT id "${issueId}" to "${status}".`,
-    "Return ONLY strict JSON: {\"ok\":true}.",
+    'Return ONLY strict JSON: {"ok":true}.',
   ].join("\n");
 
 const assigneePrompt = (issueId: string, assignee: string | null): string =>
@@ -124,13 +168,13 @@ const assigneePrompt = (issueId: string, assignee: string | null): string =>
     ? `Clear the assignee of the Linear issue with EXACT id "${issueId}". Return ONLY strict JSON: {"ok":true}.`
     : [
       `Set the assignee of the Linear issue with EXACT id "${issueId}" to "${assignee}".`,
-      "Return ONLY strict JSON: {\"ok\":true}.",
+      'Return ONLY strict JSON: {"ok":true}.',
     ].join("\n");
 
 const createPrompt = (draft: IssueDraft): string =>
   [
     `Create a Linear issue in team ${TEAM} with this title and description.`,
-    "Return ONLY strict JSON: {\"issueId\":string,\"identifier\":string}.",
+    'Return ONLY strict JSON: {"issueId":string,"identifier":string}.',
     `Title: ${draft.title}`,
     "Description:",
     draft.body,
