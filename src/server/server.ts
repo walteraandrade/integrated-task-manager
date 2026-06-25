@@ -5,9 +5,13 @@ import { runIngest } from "../overlay/ingest.ts";
 import { listTriageItems } from "../signal/store.ts";
 import { enrichSignal } from "../enrichment/service.ts";
 import { listEnrichments } from "../enrichment/store.ts";
+import { confirmBatch, confirmOne, proposeVerdict } from "../verdict/service.ts";
+import { listVerdicts } from "../verdict/store.ts";
 import { serveStatic } from "./static.ts";
 
 const ENRICH_RE = /^\/api\/triage-items\/([^/]+)\/enrich$/;
+const PROPOSE_RE = /^\/api\/triage-items\/([^/]+)\/propose$/;
+const CONFIRM_RE = /^\/api\/triage-items\/([^/]+)\/confirm$/;
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {
@@ -29,11 +33,21 @@ const handleApi = async (
 
   if (pathname === "/api/digest" && req.method === "GET") {
     const enrichments = listEnrichments(db);
+    const verdicts = listVerdicts(db);
     const triageItems = listTriageItems(db).map((item) => ({
       ...item,
       enrichment: enrichments.get(item.signalId) ?? null,
+      verdict: verdicts.get(item.signalId) ?? null,
     }));
     return json({ triageItems });
+  }
+
+  if (pathname === "/api/triage-items/confirm" && req.method === "POST") {
+    const body = await req.json().catch(() => null) as { signalKeys?: string[] } | null;
+    if (!body || !Array.isArray(body.signalKeys)) {
+      return json({ error: "signalKeys array required" }, 400);
+    }
+    return json(confirmBatch(db, body.signalKeys));
   }
 
   const enrichMatch = pathname.match(ENRICH_RE);
@@ -42,6 +56,22 @@ const handleApi = async (
     const summary = await enrichSignal(db, config, signalKey);
     if (!summary) return json({ error: "signal_not_found", signalKey }, 404);
     return json(summary);
+  }
+
+  const proposeMatch = pathname.match(PROPOSE_RE);
+  if (proposeMatch && req.method === "POST") {
+    const signalKey = decodeURIComponent(proposeMatch[1]);
+    const verdict = proposeVerdict(db, signalKey);
+    if (!verdict) return json({ error: "not_proposable", signalKey }, 404);
+    return json(verdict);
+  }
+
+  const confirmMatch = pathname.match(CONFIRM_RE);
+  if (confirmMatch && req.method === "POST") {
+    const signalKey = decodeURIComponent(confirmMatch[1]);
+    const verdict = confirmOne(db, signalKey);
+    if (!verdict) return json({ error: "no_verdict", signalKey }, 404);
+    return json(verdict);
   }
 
   return json({ error: "not_found", path: pathname }, 404);

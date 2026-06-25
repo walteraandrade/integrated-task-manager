@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 type OverlayIssue = {
@@ -45,6 +46,14 @@ type EnrichmentSummary = {
   enrichedAt: string;
 };
 
+type VerdictState = {
+  verdict: string;
+  status: "proposed" | "confirmed";
+  proposedAt: string;
+  confirmedAt: string | null;
+  rationale: string | null;
+};
+
 type TriageItem = {
   signalId: string;
   strongKey: string;
@@ -52,6 +61,7 @@ type TriageItem = {
   state: string | null;
   issues: OverlayIssue[];
   enrichment: EnrichmentSummary | null;
+  verdict: VerdictState | null;
 };
 
 type DigestResponse = { triageItems: TriageItem[] };
@@ -83,6 +93,34 @@ const runEnrich = async (signalKey: string): Promise<EnrichmentSummary> => {
     { method: "POST" },
   );
   if (!res.ok) throw new Error(`enrich failed: ${res.status}`);
+  return res.json();
+};
+
+const runPropose = async (signalKey: string): Promise<VerdictState> => {
+  const res = await fetch(
+    `/api/triage-items/${encodeURIComponent(signalKey)}/propose`,
+    { method: "POST" },
+  );
+  if (!res.ok) throw new Error(`propose failed: ${res.status}`);
+  return res.json();
+};
+
+const runConfirm = async (signalKey: string): Promise<VerdictState> => {
+  const res = await fetch(
+    `/api/triage-items/${encodeURIComponent(signalKey)}/confirm`,
+    { method: "POST" },
+  );
+  if (!res.ok) throw new Error(`confirm failed: ${res.status}`);
+  return res.json();
+};
+
+const runBatchConfirm = async (signalKeys: string[]): Promise<unknown> => {
+  const res = await fetch("/api/triage-items/confirm", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ signalKeys }),
+  });
+  if (!res.ok) throw new Error(`batch confirm failed: ${res.status}`);
   return res.json();
 };
 
@@ -134,28 +172,81 @@ function EnrichmentDetail({ enrichment }: { enrichment: EnrichmentSummary }) {
   );
 }
 
-function TriageItemCard({ item }: { item: TriageItem }) {
+function VerdictPanel({ verdict }: { verdict: VerdictState }) {
+  const confirmed = verdict.status === "confirmed";
+  return (
+    <div
+      style={{
+        marginTop: 8,
+        padding: 8,
+        borderRadius: 4,
+        background: confirmed ? "#e6f4ea" : "#fff7e6",
+        border: `1px solid ${confirmed ? "#9bce9b" : "#e6c875"}`,
+      }}
+    >
+      <strong>
+        {confirmed ? "Confirmed" : "Proposed"} verdict: {verdict.verdict}
+      </strong>
+      {verdict.rationale && (
+        <p style={{ margin: "4px 0 0", fontSize: 13, color: "#444" }}>{verdict.rationale}</p>
+      )}
+    </div>
+  );
+}
+
+function TriageItemCard(
+  { item, selected, onToggleSelect }: {
+    item: TriageItem;
+    selected: boolean;
+    onToggleSelect: () => void;
+  },
+) {
   const queryClient = useQueryClient();
-  const enrich = useMutation({
-    mutationFn: () => runEnrich(item.signalId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["digest"] }),
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["digest"] });
+  const enrich = useMutation({ mutationFn: () => runEnrich(item.signalId), onSuccess: invalidate });
+  const propose = useMutation({
+    mutationFn: () => runPropose(item.signalId),
+    onSuccess: invalidate,
   });
+  const confirm = useMutation({
+    mutationFn: () => runConfirm(item.signalId),
+    onSuccess: invalidate,
+  });
+
+  const canConfirm = item.verdict?.status === "proposed";
 
   return (
     <article style={{ border: "1px solid #ccc", borderRadius: 6, padding: 12, marginBottom: 12 }}>
       <header style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
+        <input
+          type="checkbox"
+          checked={selected}
+          disabled={!canConfirm}
+          onChange={onToggleSelect}
+          title={canConfirm ? "Select for batch confirm" : "No proposed verdict to confirm"}
+        />
         <strong>Signal {item.strongKey}</strong>
         <span>· {item.issues.length} Linear {item.issues.length === 1 ? "issue" : "issues"}</span>
         {item.isTriageDebt && (
           <mark title="No strong match — surfaced as triage debt, not hidden">triage debt</mark>
         )}
-        <button
-          style={{ marginLeft: "auto" }}
-          onClick={() => enrich.mutate()}
-          disabled={enrich.isPending}
-        >
-          {enrich.isPending ? "Enriching…" : "Enrich"}
-        </button>
+        <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
+          <button onClick={() => enrich.mutate()} disabled={enrich.isPending}>
+            {enrich.isPending ? "Enriching…" : "Enrich"}
+          </button>
+          <button
+            onClick={() => propose.mutate()}
+            disabled={propose.isPending || !item.enrichment}
+            title={item.enrichment ? "" : "Enrich first"}
+          >
+            {propose.isPending ? "Proposing…" : "Propose verdict"}
+          </button>
+          {canConfirm && (
+            <button onClick={() => confirm.mutate()} disabled={confirm.isPending}>
+              {confirm.isPending ? "Confirming…" : "Confirm"}
+            </button>
+          )}
+        </span>
       </header>
       <table>
         <thead>
@@ -184,21 +275,42 @@ function TriageItemCard({ item }: { item: TriageItem }) {
         </tbody>
       </table>
       {enrich.isError && <p role="alert">Enrich failed: {String(enrich.error)}</p>}
+      {propose.isError && <p role="alert">Propose failed: {String(propose.error)}</p>}
+      {confirm.isError && <p role="alert">Confirm failed: {String(confirm.error)}</p>}
       {item.enrichment && <EnrichmentDetail enrichment={item.enrichment} />}
+      {item.verdict && <VerdictPanel verdict={item.verdict} />}
     </article>
   );
 }
 
 export function DigestRoute() {
   const queryClient = useQueryClient();
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["digest"] });
   const digest = useQuery({ queryKey: ["digest"], queryFn: fetchDigest });
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  const ingest = useMutation({
-    mutationFn: runIngest,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["digest"] }),
-  });
+  const ingest = useMutation({ mutationFn: runIngest, onSuccess: invalidate });
 
   const triageItems = digest.data?.triageItems ?? [];
+  const confirmable = triageItems.filter((i) => i.verdict?.status === "proposed");
+
+  const batchConfirm = useMutation({
+    mutationFn: (keys: string[]) => runBatchConfirm(keys),
+    onSuccess: () => {
+      setSelected(new Set());
+      invalidate();
+    },
+  });
+
+  const toggle = (signalId: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.has(signalId) ? next.delete(signalId) : next.add(signalId);
+      return next;
+    });
+
+  const confirmAll = () => batchConfirm.mutate(confirmable.map((i) => i.signalId));
+  const confirmSelected = () => batchConfirm.mutate([...selected]);
 
   return (
     <section>
@@ -208,6 +320,23 @@ export function DigestRoute() {
           {ingest.isPending ? "Running ingest…" : "Run ingest"}
         </button>
       </header>
+
+      {confirmable.length > 0 && (
+        <div style={{ display: "flex", gap: 8, margin: "8px 0", alignItems: "center" }}>
+          <button
+            onClick={confirmSelected}
+            disabled={selected.size === 0 || batchConfirm.isPending}
+          >
+            Confirm selected ({selected.size})
+          </button>
+          <button onClick={confirmAll} disabled={batchConfirm.isPending}>
+            Confirm all proposed ({confirmable.length})
+          </button>
+          {batchConfirm.isError && (
+            <span role="alert">Batch confirm failed: {String(batchConfirm.error)}</span>
+          )}
+        </div>
+      )}
 
       {ingest.isError && <p role="alert">Ingest failed: {String(ingest.error)}</p>}
       {ingest.isSuccess && (
@@ -225,7 +354,14 @@ export function DigestRoute() {
         <p>No Triage Items yet. Run ingest to pull the error stream from Linear.</p>
       )}
 
-      {triageItems.map((item) => <TriageItemCard key={item.signalId} item={item} />)}
+      {triageItems.map((item) => (
+        <TriageItemCard
+          key={item.signalId}
+          item={item}
+          selected={selected.has(item.signalId)}
+          onToggleSelect={() => toggle(item.signalId)}
+        />
+      ))}
     </section>
   );
 }

@@ -28,6 +28,7 @@ Deno.test("migrate is idempotent", () => {
     "0002_overlay_ingest_fields",
     "0003_signal_grouping",
     "0004_enrichment",
+    "0005_verdict",
   ]);
   assertEquals(second, []);
   db.close();
