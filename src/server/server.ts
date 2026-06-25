@@ -17,6 +17,9 @@ import { listMarkers, writeBackSignal } from "../writeback/writeback.ts";
 import { runPass } from "../pass/orchestrator.ts";
 import { latestPass } from "../pass/store.ts";
 import { buildDigest } from "../digest/service.ts";
+import { selectIssueDrafter } from "../agent/index.ts";
+import { capture } from "../captured-task/service.ts";
+import { closeCapturedTask, getCapturedTask, listCapturedTasks } from "../captured-task/store.ts";
 import { serveStatic } from "./static.ts";
 
 const MERGE_CONFIRM_RE = /^\/api\/merge-suggestions\/(\d+)\/confirm$/;
@@ -26,6 +29,7 @@ const PROPOSE_RE = /^\/api\/triage-items\/([^/]+)\/propose$/;
 const CONFIRM_RE = /^\/api\/triage-items\/([^/]+)\/confirm$/;
 const WRITEBACK_RE = /^\/api\/triage-items\/([^/]+)\/writeback$/;
 const OWNER_RE = /^\/api\/triage-items\/([^/]+)\/owner$/;
+const CAPTURED_CLOSE_RE = /^\/api\/captured-tasks\/([^/]+)\/close$/;
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {
@@ -65,6 +69,43 @@ const handleApi = async (
 
   if (pathname === "/api/merge-suggestions" && req.method === "GET") {
     return json({ suggestions: listMergeSuggestions(db, "pending") });
+  }
+
+  // Request stream (S11). Capture a manual external request → Claude drafts the
+  // Linear Issue(s) → create (and close at once when trivial). No Signal/Verdict.
+  if (pathname === "/api/captured-tasks" && req.method === "GET") {
+    return json({ capturedTasks: listCapturedTasks(db) });
+  }
+
+  if (pathname === "/api/captured-tasks" && req.method === "POST") {
+    const body = await req.json().catch(() => null) as
+      | { text?: string; scope?: string }
+      | null;
+    const text = body?.text;
+    const scope = body?.scope;
+    if (typeof text !== "string" || text.trim().length === 0) {
+      return json({ error: "text required" }, 400);
+    }
+    if (scope !== "trivial" && scope !== "larger") {
+      return json({ error: "scope must be 'trivial' or 'larger'" }, 400);
+    }
+    const result = await capture(db, selectLinearPort(config), selectIssueDrafter(config), {
+      text,
+      scope,
+    });
+    return json(result, 201);
+  }
+
+  // Lead clears an aging/open Captured Task: closes the Linear Issue + the row.
+  const capturedCloseMatch = pathname.match(CAPTURED_CLOSE_RE);
+  if (capturedCloseMatch && req.method === "POST") {
+    const id = decodeURIComponent(capturedCloseMatch[1]);
+    const task = getCapturedTask(db, id);
+    if (!task) return json({ error: "captured_task_not_found", id }, 404);
+    if (task.status === "open") {
+      await selectLinearPort(config).closeIssue(task.linearIssueId);
+    }
+    return json(closeCapturedTask(db, id));
   }
 
   // HITL confirm: collapse the two Signals into one Triage Item. Local only — the

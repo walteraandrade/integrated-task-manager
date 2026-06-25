@@ -4,6 +4,7 @@ export type Config = {
   readonly dbPath: string;
   readonly webDir: string;
   readonly passStaleHours: number;
+  readonly capturedTaskAgingHours: number;
   readonly linearMcpUrl: string | undefined;
   readonly sentryMcpUrl: string | undefined;
   readonly posthogMcpUrl: string | undefined;
@@ -21,6 +22,9 @@ export const loadConfig = (env: { get(key: string): string | undefined } = Deno.
   dbPath: env.get("DB_PATH") ?? "./data/overlay.db",
   webDir: env.get("WEB_DIR") ?? "./web/dist",
   passStaleHours: num(env.get("PASS_STALE_HOURS"), 12),
+  // A Captured Task untouched for longer than this is "aging" — it surfaces in the
+  // Digest going-stale block to nag the lead. Default 72h (3 days).
+  capturedTaskAgingHours: num(env.get("CAPTURED_TASK_AGING_HOURS"), 72),
   linearMcpUrl: env.get("LINEAR_MCP_URL") || undefined,
   sentryMcpUrl: env.get("SENTRY_MCP_URL") || undefined,
   posthogMcpUrl: env.get("POSTHOG_MCP_URL") || undefined,

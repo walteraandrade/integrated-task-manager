@@ -10,6 +10,7 @@ import * as m0008 from "./0008_regression.ts";
 import * as m0009 from "./0009_merge_suggestion.ts";
 import * as m0010 from "./0010_signal_alias.ts";
 import * as m0011 from "./0011_owner.ts";
+import * as m0012 from "./0012_captured_task.ts";
 
 export type Migration = {
   readonly id: string;
@@ -28,4 +29,5 @@ export const migrations: readonly Migration[] = [
   m0009,
   m0010,
   m0011,
+  m0012,
 ];

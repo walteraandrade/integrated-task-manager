@@ -6,6 +6,7 @@ import { listEnrichments } from "../enrichment/store.ts";
 import { listVerdicts } from "../verdict/store.ts";
 import { diffSince } from "../overlay/changes.ts";
 import { readLastPass } from "../pass/watermark.ts";
+import { listAgingCapturedTasks } from "../captured-task/store.ts";
 import {
   build,
   DEFAULT_DIGEST_CONFIG,
@@ -21,9 +22,10 @@ import type { OverlayChange } from "../overlay/changes.ts";
 // uses), so a fresh GET shows the same "changed since last Pass" set.
 export const buildDigest = (
   db: Db,
-  _config: Config,
+  config: Config,
   changes?: readonly OverlayChange[],
 ): Digest => {
+  const now = new Date().toISOString();
   const enrichments = listEnrichments(db);
   const verdicts = listVerdicts(db);
   const items = listTriageItems(db).map((t) => ({
@@ -47,13 +49,26 @@ export const buildDigest = (
     enrichment: enrichments.get(s.signalKeys[0]) ?? enrichments.get(s.signalKeys[1]) ?? null,
   }));
 
+  // S11: aging Captured Tasks → going-stale block ONLY (no Signal, no Verdict, so
+  // they never reach needs-decision or changed). We pass the request stream in via
+  // the S08 extension point; the builder ranks them by recency in going-stale.
+  const agingCapturedTasks = listAgingCapturedTasks(db, config.capturedTaskAgingHours, now).map(
+    (t) => ({
+      signalId: `captured:${t.id}`,
+      title: t.title,
+      ageHours: (Date.parse(now) - Date.parse(t.createdAt)) / 3_600_000,
+      createdAt: t.createdAt,
+    }),
+  );
+
   const since = readLastPass(db) ?? "";
   const input: DigestInput = {
     items,
     changes: changes ?? diffSince(db, since),
-    now: new Date().toISOString(),
+    now,
     config: DEFAULT_DIGEST_CONFIG,
     mergeSuggestions,
+    agingCapturedTasks,
   };
   return build(input);
 };

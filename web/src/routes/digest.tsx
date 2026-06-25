@@ -109,6 +109,32 @@ type Digest = {
 
 type DigestResponse = { digest: Digest; triageItems: TriageItem[]; lastPass: PassRecord | null };
 
+type CaptureScope = "trivial" | "larger";
+
+type CapturedTask = {
+  id: string;
+  captureId: string;
+  linearIssueId: string;
+  identifier: string | null;
+  title: string;
+  body: string | null;
+  status: "open" | "closed";
+  requestText: string;
+  draftedBy: "claude" | "stub";
+  createdAt: string;
+  lastTouchedAt: string;
+  closedAt: string | null;
+};
+
+type CaptureResult = {
+  captureId: string;
+  scope: CaptureScope;
+  draftedBy: "claude" | "stub";
+  tasks: CapturedTask[];
+};
+
+type CapturedTasksResponse = { capturedTasks: CapturedTask[] };
+
 type PassResult = PassRecord & { changes: unknown[] };
 
 type IngestSummary = {
@@ -178,6 +204,32 @@ const setOwner = async (
     },
   );
   if (!res.ok) throw new Error(`set owner failed: ${res.status}`);
+  return res.json();
+};
+
+const fetchCapturedTasks = async (): Promise<CapturedTasksResponse> => {
+  const res = await fetch("/api/captured-tasks");
+  if (!res.ok) throw new Error(`captured tasks failed: ${res.status}`);
+  return res.json();
+};
+
+const runCapture = async (
+  input: { text: string; scope: CaptureScope },
+): Promise<CaptureResult> => {
+  const res = await fetch("/api/captured-tasks", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(`capture failed: ${res.status}`);
+  return res.json();
+};
+
+const closeCapturedTask = async (id: string): Promise<CapturedTask> => {
+  const res = await fetch(`/api/captured-tasks/${encodeURIComponent(id)}/close`, {
+    method: "POST",
+  });
+  if (!res.ok) throw new Error(`close failed: ${res.status}`);
   return res.json();
 };
 
@@ -310,6 +362,132 @@ function OwnerControl({ item }: { item: TriageItem }) {
       )}
       {assign.isError && <span role="alert">Owner failed: {String(assign.error)}</span>}
     </div>
+  );
+}
+
+// The request stream (S11). The lead captures an external request as free text and
+// indicates scope (trivial vs larger — the lead is in control). Claude drafts the
+// resulting Linear Issue(s); trivial is created AND closed at once, larger
+// graduates into several. Captured Tasks carry NO Signal and NO Verdict.
+function CaptureForm() {
+  const queryClient = useQueryClient();
+  const [text, setText] = useState("");
+  const [scope, setScope] = useState<CaptureScope>("trivial");
+  const capture = useMutation({
+    mutationFn: () => runCapture({ text: text.trim(), scope }),
+    onSuccess: () => {
+      setText("");
+      queryClient.invalidateQueries({ queryKey: ["captured-tasks"] });
+      queryClient.invalidateQueries({ queryKey: ["digest"] });
+    },
+  });
+
+  return (
+    <section style={{ border: "1px solid #ddd", borderRadius: 6, padding: 12, margin: "12px 0" }}>
+      <h2 style={{ fontSize: 15, margin: "0 0 6px" }}>Capture a request</h2>
+      <p style={{ margin: "0 0 8px", fontSize: 12, color: "#666" }}>
+        Manual capture only — Claude drafts the Linear Issue(s). No Signal, no Verdict.
+      </p>
+      <textarea
+        value={text}
+        placeholder="e.g. rotate the prod DB password"
+        onChange={(e) => setText(e.target.value)}
+        rows={3}
+        style={{ width: "100%", boxSizing: "border-box", fontFamily: "inherit" }}
+      />
+      <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 8 }}>
+        <label>
+          <input
+            type="radio"
+            name="scope"
+            checked={scope === "trivial"}
+            onChange={() => setScope("trivial")}
+          />{" "}
+          Trivial (create + close at once)
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="scope"
+            checked={scope === "larger"}
+            onChange={() => setScope("larger")}
+          />{" "}
+          Larger (graduate into several issues)
+        </label>
+        <button
+          style={{ marginLeft: "auto" }}
+          onClick={() => capture.mutate()}
+          disabled={capture.isPending || text.trim().length === 0}
+        >
+          {capture.isPending ? "Capturing…" : "Capture"}
+        </button>
+      </div>
+      {capture.isError && <p role="alert">Capture failed: {String(capture.error)}</p>}
+      {capture.isSuccess && (
+        <div style={{ marginTop: 8, fontSize: 13 }}>
+          <strong>Drafted by {capture.data.draftedBy}</strong> — created{" "}
+          {capture.data.tasks.length}{" "}
+          {capture.data.tasks.length === 1 ? "issue" : "issues"}
+          {capture.data.scope === "trivial" ? " (closed)" : ""}:
+          <ul style={{ margin: "4px 0 0" }}>
+            {capture.data.tasks.map((t) => (
+              <li key={t.id}>
+                {t.identifier ?? t.linearIssueId} — {t.title}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function CapturedTaskList() {
+  const queryClient = useQueryClient();
+  const tasks = useQuery({ queryKey: ["captured-tasks"], queryFn: fetchCapturedTasks });
+  const close = useMutation({
+    mutationFn: (id: string) => closeCapturedTask(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["captured-tasks"] });
+      queryClient.invalidateQueries({ queryKey: ["digest"] });
+    },
+  });
+
+  const list = tasks.data?.capturedTasks ?? [];
+  if (list.length === 0) return null;
+
+  return (
+    <section style={{ marginTop: 16 }}>
+      <h2 style={{ fontSize: 15, margin: "0 0 6px" }}>Captured Tasks ({list.length})</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Issue</th>
+            <th>Title</th>
+            <th>Status</th>
+            <th>Registered</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((t) => (
+            <tr key={t.id}>
+              <td>{t.identifier ?? t.linearIssueId}</td>
+              <td>{t.title}</td>
+              <td>{t.status}</td>
+              <td>{new Date(t.createdAt).toLocaleString()}</td>
+              <td>
+                {t.status === "open" && (
+                  <button onClick={() => close.mutate(t.id)} disabled={close.isPending}>
+                    Close
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }
 
@@ -556,6 +734,9 @@ export function DigestRoute() {
       {digest.isError && <p role="alert">Could not load digest.</p>}
 
       {worklist && <DigestWorklist digest={worklist} />}
+
+      <CaptureForm />
+      <CapturedTaskList />
 
       {!digest.isLoading && triageItems.length === 0 && (
         <p>No Triage Items yet. Run ingest to pull the error stream from Linear.</p>

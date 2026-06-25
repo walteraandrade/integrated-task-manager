@@ -1,5 +1,7 @@
 import Anthropic from "npm:@anthropic-ai/sdk";
 import type { RootCauseInput } from "./analyzer.ts";
+import type { DraftInput } from "./drafter.ts";
+import type { IssueDraft } from "../linear/port.ts";
 
 export type EmbeddedAgentConfig = {
   readonly apiKey: string;
@@ -49,6 +51,45 @@ const buildPrompt = (input: RootCauseInput): string => {
   return lines.join("\n");
 };
 
+// Per ADR 0004, Claude's role in the request stream is DRAFTING the resulting
+// Linear Issue(s) from a manually-captured request — never ingesting chat. A
+// trivial request yields one draft; a larger one is graduated into several.
+const DRAFT_SYSTEM = [
+  "You are the task manager's issue drafter. The lead has manually captured an",
+  "external request (e.g. 'rotate the prod DB password'). Turn it into Linear",
+  "Issue draft(s): a concise imperative title and a short actionable description.",
+  "If scope is 'trivial', return exactly ONE draft. If scope is 'larger', break",
+  "the request into SEVERAL focused issues (one self-contained unit of work each).",
+  "Respond with ONLY a JSON array of {\"title\":string,\"body\":string}. No prose.",
+].join(" ");
+
+const buildDraftPrompt = (input: DraftInput): string =>
+  [
+    `Scope: ${input.scope}`,
+    "",
+    "Captured request:",
+    input.requestText.trim(),
+  ].join("\n");
+
+const parseDrafts = (text: string): readonly IssueDraft[] => {
+  const start = text.indexOf("[");
+  const end = text.lastIndexOf("]");
+  if (start === -1 || end === -1 || end < start) return [];
+  try {
+    const parsed = JSON.parse(text.slice(start, end + 1)) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((d): IssueDraft | null => {
+        const r = d as { title?: unknown; body?: unknown };
+        if (typeof r.title !== "string") return null;
+        return { title: r.title, body: typeof r.body === "string" ? r.body : "" };
+      })
+      .filter((d): d is IssueDraft => d !== null);
+  } catch {
+    return [];
+  }
+};
+
 const textOf = (message: Anthropic.Message): string =>
   message.content
     .filter((b): b is Anthropic.TextBlock => b.type === "text")
@@ -75,6 +116,16 @@ export const createEmbeddedAgent = (config: EmbeddedAgentConfig) => {
       });
       const message = await stream.finalMessage();
       return textOf(message);
+    },
+    draftIssues: async (input: DraftInput): Promise<readonly IssueDraft[]> => {
+      const stream = client.messages.stream({
+        model,
+        max_tokens: 4096,
+        system: DRAFT_SYSTEM,
+        messages: [{ role: "user", content: buildDraftPrompt(input) }],
+      });
+      const message = await stream.finalMessage();
+      return parseDrafts(textOf(message));
     },
   };
 };

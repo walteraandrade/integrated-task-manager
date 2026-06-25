@@ -1,6 +1,11 @@
 import { Client } from "npm:@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "npm:@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { LinearPort, RawLinearAttachment, RawLinearIssue } from "./port.ts";
+import type {
+  CreatedIssue,
+  LinearPort,
+  RawLinearAttachment,
+  RawLinearIssue,
+} from "./port.ts";
 import { findSentryRef } from "./sentry-link.ts";
 
 export type LinearMcpConfig = {
@@ -114,6 +119,36 @@ const extractCommentId = (result: unknown): string => {
   return "";
 };
 
+// The Linear state a Captured Task is closed into (trivial "did it, recording it"
+// + an aged task the lead clears). Mirrors ACTIONABLE_STATUS in writeback.
+export const CLOSED_STATUS = "Done";
+
+const extractCreatedIssue = (result: unknown): CreatedIssue => {
+  const content = result as { structuredContent?: unknown; content?: unknown };
+  const fromObj = (o: unknown): CreatedIssue | undefined => {
+    const r = o as { id?: string; identifier?: string; issue?: unknown } | undefined;
+    if (r?.issue) return fromObj(r.issue);
+    if (typeof r?.id === "string") {
+      return { issueId: r.id, identifier: r.identifier ?? r.id };
+    }
+    return undefined;
+  };
+  const structured = fromObj(content.structuredContent);
+  if (structured) return structured;
+  const blocks = Array.isArray(content.content) ? content.content : [];
+  for (const block of blocks) {
+    if (block?.type === "text" && typeof block.text === "string") {
+      try {
+        const parsed = fromObj(JSON.parse(block.text));
+        if (parsed) return parsed;
+      } catch {
+        // ignore non-JSON text blocks
+      }
+    }
+  }
+  return { issueId: "", identifier: "" };
+};
+
 export const createMcpLinearPort = (config: LinearMcpConfig): LinearPort => ({
   ingest: () =>
     withClient(config, async (client) => {
@@ -143,6 +178,21 @@ export const createMcpLinearPort = (config: LinearMcpConfig): LinearPort => ({
       await client.callTool({
         name: "save_issue",
         arguments: { id: issueId, assignee },
+      });
+    }),
+  createIssue: (draft) =>
+    withClient(config, async (client) => {
+      const result = await client.callTool({
+        name: "save_issue",
+        arguments: { title: draft.title, description: draft.body },
+      });
+      return extractCreatedIssue(result);
+    }),
+  closeIssue: (issueId) =>
+    withClient(config, async (client) => {
+      await client.callTool({
+        name: "save_issue",
+        arguments: { id: issueId, state: CLOSED_STATUS },
       });
     }),
 });

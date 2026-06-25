@@ -3,11 +3,18 @@ import type { LinearPort } from "./port.ts";
 import { createFixtureLinearPort } from "./fixture-adapter.ts";
 import { createMcpLinearPort } from "./mcp-adapter.ts";
 
-export type { LinearPort, RawLinearAttachment, RawLinearIssue } from "./port.ts";
+export type {
+  CreatedIssue,
+  IssueDraft,
+  LinearPort,
+  RawLinearAttachment,
+  RawLinearIssue,
+} from "./port.ts";
 export type {
   FixtureLinearPort,
   RecordedAssignee,
   RecordedComment,
+  RecordedCreate,
   RecordedStatus,
 } from "./fixture-adapter.ts";
 
