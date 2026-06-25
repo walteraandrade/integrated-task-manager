@@ -18,7 +18,15 @@ export type ClaudeStreamOptions = {
   readonly systemPrompt?: string;
 };
 
-const DEFAULT_TIMEOUT_MS = 120_000;
+// The `claude -p` wall-clock budget (S13). The live ingest/Pass path does a
+// per-issue MCP loop that exceeds 120s and gets SIGTERMed; the default is raised
+// to 600s and ITM_CLAUDE_TIMEOUT_MS overrides. A breach surfaces as a thrown
+// error caught by the background job tracker — never an uncaught 500.
+const defaultTimeoutMs = (): number => {
+  const raw = Deno.env.get("ITM_CLAUDE_TIMEOUT_MS");
+  const parsed = raw === undefined ? NaN : Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 600_000;
+};
 
 // Build the `claude -p` argv for a one-shot structured call. Exposed for unit tests
 // so prompt/flag construction is verifiable without spawning anything.
@@ -93,7 +101,7 @@ export const claudeJson = async (
   const args = buildJsonArgs(prompt, options);
   const command = new Deno.Command("claude", { args, stdout: "piped", stderr: "piped" });
   const child = command.spawn();
-  const timeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const timeout = options.timeoutMs ?? defaultTimeoutMs();
   const timer = setTimeout(() => {
     try {
       child.kill("SIGTERM");

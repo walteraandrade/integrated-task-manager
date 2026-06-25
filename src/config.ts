@@ -7,6 +7,11 @@ export type Config = {
   readonly webDir: string;
   readonly passStaleHours: number;
   readonly capturedTaskAgingHours: number;
+  // S13: the `claude -p` wall-clock budget. The live ingest/Pass path does a
+  // per-issue MCP loop that routinely exceeds the 120s default and gets SIGTERMed
+  // ("exited 143"); a larger budget gives it room. A breach is caught and recorded
+  // as a job error, never an uncaught 500. ITM_CLAUDE_TIMEOUT_MS overrides.
+  readonly claudeTimeoutMs: number;
   // ADR 0007: the embedded agent + all MCP boundaries run through the `claude -p`
   // CLI on the user's subscription (no API key, no per-server URLs). Selection is
   // automatic when the `claude` binary is on PATH; `ITM_AGENT=stub` forces the
@@ -32,5 +37,6 @@ export const loadConfig = (env: { get(key: string): string | undefined } = Deno.
   // A Captured Task untouched for longer than this is "aging" — it surfaces in the
   // Digest going-stale block to nag the lead. Default 72h (3 days).
   capturedTaskAgingHours: num(env.get("CAPTURED_TASK_AGING_HOURS"), 72),
+  claudeTimeoutMs: num(env.get("ITM_CLAUDE_TIMEOUT_MS"), 600_000),
   agentMode: mode(env.get("ITM_AGENT")),
 });

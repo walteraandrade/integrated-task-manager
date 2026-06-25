@@ -24,6 +24,7 @@ import { capture } from "../captured-task/service.ts";
 import { closeCapturedTask, getCapturedTask, listCapturedTasks } from "../captured-task/store.ts";
 import { type ChatRequest, streamChat } from "../chat/service.ts";
 import type { ChatMessage } from "../agent/index.ts";
+import { createJobs, type Jobs } from "../jobs/tracker.ts";
 import { serveStatic } from "./static.ts";
 
 const MERGE_CONFIRM_RE = /^\/api\/merge-suggestions\/(\d+)\/confirm$/;
@@ -88,20 +89,31 @@ const sse = (events: AsyncIterable<unknown>): Response => {
 };
 
 // Future slices register their routes under /api here (passes, verdicts...).
-const handleApi = async (
+// Exported so route tests can exercise it without spawning an HTTP server.
+export const handleApi = async (
   config: Config,
   db: Db,
+  jobs: Jobs,
   req: Request,
   pathname: string,
 ): Promise<Response> => {
+  // S13: agent-backed triggers are non-blocking. The work runs in the background
+  // (single-flight via the job tracker); the request returns immediately. A
+  // second trigger while running returns the current status, not a duplicate run.
+  // Failures/timeouts are recorded as a job error and leave the watermark stale —
+  // they never crash the server or surface as an uncaught 500.
   if (pathname === "/api/ingest" && req.method === "POST") {
-    const summary = await runIngest(db, selectLinearPort(config));
-    return json(summary);
+    const { started, status } = jobs.ingest.trigger(() => runIngest(db, selectLinearPort(config)));
+    return json({ status: started ? "started" : status.state, job: status }, 202);
   }
 
   if (pathname === "/api/pass" && req.method === "POST") {
-    const { pass, changes } = await runPass(db, config);
-    return json({ ...pass, changes });
+    const { started, status } = jobs.pass.trigger(() => runPass(db, config));
+    return json({ status: started ? "started" : status.state, job: status }, 202);
+  }
+
+  if (pathname === "/api/jobs" && req.method === "GET") {
+    return json({ ingest: jobs.ingest.status(), pass: jobs.pass.status() });
   }
 
   if (pathname === "/api/digest" && req.method === "GET") {
@@ -114,7 +126,12 @@ const handleApi = async (
       writeBack: listMarkers(db, item.signalId),
     }));
     const digest = buildDigest(db, config);
-    return json({ digest, triageItems, lastPass: latestPass(db) ?? null });
+    return json({
+      digest,
+      triageItems,
+      lastPass: latestPass(db) ?? null,
+      jobs: { ingest: jobs.ingest.status(), pass: jobs.pass.status() },
+    });
   }
 
   if (pathname === "/api/merge-suggestions" && req.method === "GET") {
@@ -276,16 +293,17 @@ const handleApi = async (
   return json({ error: "not_found", path: pathname }, 404);
 };
 
-const handler = (config: Config, db: Db) => (req: Request): Response | Promise<Response> => {
-  const { pathname } = new URL(req.url);
+const handler =
+  (config: Config, db: Db, jobs: Jobs) => (req: Request): Response | Promise<Response> => {
+    const { pathname } = new URL(req.url);
 
-  if (pathname === "/health") return json({ status: "ok" });
-  if (pathname === "/api" || pathname.startsWith("/api/")) {
-    return handleApi(config, db, req, pathname);
-  }
+    if (pathname === "/health") return json({ status: "ok" });
+    if (pathname === "/api" || pathname.startsWith("/api/")) {
+      return handleApi(config, db, jobs, req, pathname);
+    }
 
-  return serveStatic(config.webDir, pathname);
-};
+    return serveStatic(config.webDir, pathname);
+  };
 
-export const startServer = (config: Config, db: Db): Deno.HttpServer =>
-  Deno.serve({ port: config.port, hostname: config.hostname }, handler(config, db));
+export const startServer = (config: Config, db: Db, jobs: Jobs = createJobs()): Deno.HttpServer =>
+  Deno.serve({ port: config.port, hostname: config.hostname }, handler(config, db, jobs));
