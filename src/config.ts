@@ -3,6 +3,7 @@ export type Config = {
   readonly hostname: string;
   readonly dbPath: string;
   readonly webDir: string;
+  readonly linearMcpUrl: string | undefined;
 };
 
 const num = (value: string | undefined, fallback: number): number => {
@@ -15,4 +16,5 @@ export const loadConfig = (env: { get(key: string): string | undefined } = Deno.
   hostname: env.get("HOST") ?? "127.0.0.1",
   dbPath: env.get("DB_PATH") ?? "./data/overlay.db",
   webDir: env.get("WEB_DIR") ?? "./web/dist",
+  linearMcpUrl: env.get("LINEAR_MCP_URL") || undefined,
 });

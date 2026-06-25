@@ -1,5 +1,8 @@
 import type { Config } from "../config.ts";
 import type { Db } from "../db/index.ts";
+import { selectLinearPort } from "../linear/index.ts";
+import { runIngest } from "../overlay/ingest.ts";
+import { listOverlayIssues } from "../overlay/store.ts";
 import { serveStatic } from "./static.ts";
 
 const json = (body: unknown, status = 200): Response =>
@@ -8,15 +11,32 @@ const json = (body: unknown, status = 200): Response =>
     headers: { "content-type": "application/json; charset=utf-8" },
   });
 
-// Future slices register their routes under /api here (digest, passes, verdicts...).
-const handleApi = (_db: Db, pathname: string): Response =>
-  json({ error: "not_found", path: pathname }, 404);
+// Future slices register their routes under /api here (passes, verdicts...).
+const handleApi = async (
+  config: Config,
+  db: Db,
+  req: Request,
+  pathname: string,
+): Promise<Response> => {
+  if (pathname === "/api/ingest" && req.method === "POST") {
+    const summary = await runIngest(db, selectLinearPort(config));
+    return json(summary);
+  }
+
+  if (pathname === "/api/digest" && req.method === "GET") {
+    return json({ issues: listOverlayIssues(db) });
+  }
+
+  return json({ error: "not_found", path: pathname }, 404);
+};
 
 const handler = (config: Config, db: Db) => (req: Request): Response | Promise<Response> => {
   const { pathname } = new URL(req.url);
 
   if (pathname === "/health") return json({ status: "ok" });
-  if (pathname === "/api" || pathname.startsWith("/api/")) return handleApi(db, pathname);
+  if (pathname === "/api" || pathname.startsWith("/api/")) {
+    return handleApi(config, db, req, pathname);
+  }
 
   return serveStatic(config.webDir, pathname);
 };

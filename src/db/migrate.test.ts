@@ -23,7 +23,7 @@ Deno.test("migrate is idempotent", () => {
   const db = openDb(":memory:");
   const first = migrate(db);
   const second = migrate(db);
-  assertEquals(first, ["0001_baseline_overlay"]);
+  assertEquals(first, ["0001_baseline_overlay", "0002_overlay_ingest_fields"]);
   assertEquals(second, []);
   db.close();
 });
