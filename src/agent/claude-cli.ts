@@ -79,7 +79,10 @@ export const extractResultJson = (envelope: unknown): unknown => {
   if (typeof result !== "string") {
     throw new Error("claude -p returned no string result to parse");
   }
-  const cleaned = stripCodeFence(result);
+  const cleaned = extractJsonText(result);
+  if (cleaned === undefined) {
+    throw new Error(`claude -p result had no JSON: ${result.trim().slice(0, 200)}`);
+  }
   try {
     return JSON.parse(cleaned);
   } catch {
@@ -87,12 +90,24 @@ export const extractResultJson = (envelope: unknown): unknown => {
   }
 };
 
-const stripCodeFence = (text: string): string => {
+// Recover the strict-JSON payload from a `claude -p` result string. The model is
+// asked for bare JSON but nondeterministically wraps it in a ```json fence and/or
+// prefaces it with prose (e.g. "Assignee set.\n\n```json\n{...}```"). Try, in
+// order: a fenced block anywhere; the whole trimmed string; the first balanced
+// {...} / [...] slice. Exposed for unit tests.
+export const extractJsonText = (text: string): string | undefined => {
   const trimmed = text.trim();
-  if (!trimmed.startsWith("```")) return trimmed;
-  const withoutFirst = trimmed.replace(/^```[a-zA-Z]*\n?/, "");
-  const lastFence = withoutFirst.lastIndexOf("```");
-  return (lastFence === -1 ? withoutFirst : withoutFirst.slice(0, lastFence)).trim();
+  const fenced = trimmed.match(/```(?:[a-zA-Z]*)\n?([\s\S]*?)```/);
+  if (fenced) return fenced[1].trim();
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) return trimmed;
+  const objStart = trimmed.indexOf("{");
+  const objEnd = trimmed.lastIndexOf("}");
+  const arrStart = trimmed.indexOf("[");
+  const arrEnd = trimmed.lastIndexOf("]");
+  const start = arrStart !== -1 && (objStart === -1 || arrStart < objStart) ? arrStart : objStart;
+  const end = start === arrStart ? arrEnd : objEnd;
+  if (start !== -1 && end > start) return trimmed.slice(start, end + 1);
+  return undefined;
 };
 
 // Spawn `claude -p` with --output-format json, parse the envelope, throw on is_error,

@@ -17,6 +17,10 @@ const mockRunner = (payload: unknown) => {
 const WRITE_TOOLS = [
   "mcp__claude_ai_Linear__save_comment",
   "mcp__claude_ai_Linear__save_issue",
+  "mcp__claude_ai_Linear__list_teams",
+  "mcp__claude_ai_Linear__list_issue_statuses",
+  "mcp__claude_ai_Linear__list_users",
+  "mcp__claude_ai_Linear__get_user",
 ];
 
 Deno.test("mapIngestResult: maps a well-formed issue + parses the Sentry link", () => {

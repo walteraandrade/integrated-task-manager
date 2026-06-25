@@ -11,8 +11,12 @@ import { claudeJson } from "../agent/claude-cli.ts";
 // Linear via the Claude Code CLI (ADR 0007). Read path (ingest) lets claude do the
 // list+per-issue-attachment assembly internally over the Linear MCP read tools and
 // return a strict JSON array; the existing Sentry-link parser runs on the result.
-// Write path scopes allowedTools to ONLY save_comment/save_issue. App-side
-// idempotency (the `writeback` table) is unchanged — this is only the transport.
+// Write path: save_comment/save_issue are the only mutating tools, plus the
+// read-only name→id resolvers claude needs under headless `--permission-mode
+// default` (S15 finding: createIssue stalled asking for list_teams when it
+// wasn't granted, because an ungranted tool triggers an unanswerable permission
+// prompt and the call returns prose instead of JSON). App-side idempotency (the
+// `writeback` table) is unchanged — this is only the transport.
 
 const TEAM = "ENG (Engenharia)";
 
@@ -27,6 +31,10 @@ const READ_TOOLS = [
 const WRITE_TOOLS = [
   "mcp__claude_ai_Linear__save_comment",
   "mcp__claude_ai_Linear__save_issue",
+  "mcp__claude_ai_Linear__list_teams",
+  "mcp__claude_ai_Linear__list_issue_statuses",
+  "mcp__claude_ai_Linear__list_users",
+  "mcp__claude_ai_Linear__get_user",
 ];
 
 const INGEST_PROMPT = [

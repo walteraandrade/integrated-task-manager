@@ -54,6 +54,19 @@ Deno.test("extractResultJson: strips bare ``` fences", () => {
   assertEquals(extractResultJson(env), { a: 2 });
 });
 
+Deno.test("extractResultJson: recovers JSON after a prose preamble (S15)", () => {
+  const env = {
+    is_error: false,
+    result: 'Assignee de ENG-216 definido como Walter.\n\n```json\n{"ok":true}\n```',
+  };
+  assertEquals(extractResultJson(env), { ok: true });
+});
+
+Deno.test("extractResultJson: recovers bare JSON object after prose, no fence", () => {
+  const env = { is_error: false, result: 'Done. {"commentId":"c1"}' };
+  assertEquals(extractResultJson(env), { commentId: "c1" });
+});
+
 Deno.test("extractResultJson: is_error throws", () => {
   assertThrows(() => extractResultJson({ is_error: true, subtype: "error_max_turns" }));
 });
