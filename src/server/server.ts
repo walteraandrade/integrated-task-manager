@@ -187,7 +187,13 @@ const handleApi = async (
     if (!body || !Array.isArray(body.signalKeys)) {
       return json({ error: "signalKeys array required" }, 400);
     }
-    return json(confirmBatch(db, body.signalKeys));
+    const result = confirmBatch(db, body.signalKeys);
+    const port = selectLinearPort(config);
+    const writeBacks = [];
+    for (const key of result.confirmed) {
+      writeBacks.push(await writeBackSignal(db, port, key));
+    }
+    return json({ ...result, writeBacks });
   }
 
   const enrichMatch = pathname.match(ENRICH_RE);
