@@ -1,10 +1,27 @@
 ---
-status: ready-for-human
+status: resolved-no-change
 type: HITL
 slice: S18
 blocked_by: []
 prd: prds/0001-integrated-task-manager-triage-layer.md
 title: Sentry-link parser accepts only numeric ids — confirm real attachment format (shortId?)
+---
+
+## Resolution (2026-06-25) — no change needed
+
+Inspected real Sentry→Linear integration attachments on live ENG issues. The
+attachment `url` is **numeric**, in two shapes, both parsed correctly by
+`parseSentryLink`:
+
+- ENG-97 attachment: `https://sentry.io/organizations/smarthow/issues/7574541785/events/<eventId>/` → `sentryIssueId=7574541785` ✓
+- ENG-2 link: `https://smarthow.sentry.io/issues/7555993364/?referrer=Linear` → `sentryIssueId=7555993364` ✓
+- shortId form `…/issues/API-3X` → rejected (`undefined`), but this form only
+  appears as **display text / in the MCP**, never as an attachment href.
+
+The numeric-only requirement is therefore **correct** for real attachments; no
+parser change. Verified by running `parseSentryLink` against the live URLs.
+Original concern below retained for context.
+
 ---
 
 ## Parent
