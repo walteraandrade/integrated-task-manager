@@ -52,10 +52,56 @@ const pruneOrphanSignals = (db: Db): void => {
   `);
 };
 
+// Fold absorbed keys into their survivor on EVERY Pass — the durable record of a
+// confirmed merge (signal_alias). resolve() regroups by each issue's intrinsic
+// strong_key (ignoring signal_id), so a fresh persist re-points absorbed issues
+// back to their own key and re-upserts the absorbed Signal. This step undoes that:
+// every issue linked to an absorbed key is re-pointed to the survivor. The now-
+// empty absorbed Signal is dropped by pruneOrphanSignals afterwards. The survivor
+// row is guaranteed to exist because at least the absorbed issues now point to it.
+// Aliases are followed transitively (a→b, b→c collapses to c) so a chain of merges
+// stays consistent.
+const resolveSurvivor = (
+  alias: ReadonlyMap<string, string>,
+  key: string,
+): string => {
+  let current = key;
+  const seen = new Set<string>([current]);
+  while (alias.has(current)) {
+    const next = alias.get(current)!;
+    if (seen.has(next)) break;
+    seen.add(next);
+    current = next;
+  }
+  return current;
+};
+
+const canonicalizeAliases = (db: Db): void => {
+  const rows = db.prepare(
+    `SELECT absorbed_key, survivor_key FROM signal_alias`,
+  ).all() as { absorbed_key: string; survivor_key: string }[];
+  if (rows.length === 0) return;
+  const alias = new Map(rows.map((r) => [r.absorbed_key, r.survivor_key]));
+  const ensure = db.prepare(
+    `INSERT INTO signal (strong_key, is_triage_debt) VALUES (@survivor, 0)
+     ON CONFLICT (strong_key) DO NOTHING`,
+  );
+  const relink = db.prepare(
+    `UPDATE overlay_issue SET signal_id = @survivor WHERE signal_id = @absorbed`,
+  );
+  for (const absorbed of alias.keys()) {
+    const survivor = resolveSurvivor(alias, absorbed);
+    if (survivor === absorbed) continue;
+    ensure.run({ survivor });
+    relink.run({ survivor, absorbed });
+  }
+};
+
 export const persistResolution = (db: Db, result: ResolveResult): void => {
   for (const signal of result.signals) {
     persistSignal(db, signal);
   }
+  canonicalizeAliases(db);
   pruneOrphanSignals(db);
 };
 

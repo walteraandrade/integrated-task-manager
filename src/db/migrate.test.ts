@@ -32,6 +32,8 @@ Deno.test("migrate is idempotent", () => {
     "0006_writeback",
     "0007_pass",
     "0008_regression",
+    "0009_merge_suggestion",
+    "0010_signal_alias",
   ]);
   assertEquals(second, []);
   db.close();

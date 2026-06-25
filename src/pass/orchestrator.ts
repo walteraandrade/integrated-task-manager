@@ -4,6 +4,7 @@ import { selectLinearPort } from "../linear/index.ts";
 import { runIngest } from "../overlay/ingest.ts";
 import { diffSince, type OverlayChange } from "../overlay/changes.ts";
 import { listTriageItems } from "../signal/store.ts";
+import { recomputeMergeSuggestions } from "../signal/merge-store.ts";
 import { enrichSignal } from "../enrichment/service.ts";
 import { proposeVerdict } from "../verdict/service.ts";
 import { getEnrichment } from "../enrichment/store.ts";
@@ -85,6 +86,11 @@ export const runPass = async (
       const verdict = deps.propose(db, item.signalId);
       if (verdict) proposed++;
     }
+
+    // Weak-match pass: recompute SUGGESTIONS (never auto-merge) now that titles +
+    // culprit are enriched. Runs after resolve()'s structural grouping, which it
+    // leaves untouched — a human confirms before any collapse (ADR 0002).
+    recomputeMergeSuggestions(db);
 
     const changes = diffSince(db, since);
     const finishedAt = new Date().toISOString();

@@ -252,7 +252,14 @@ Deno.test("staleness: dedup keeps the strongest reason (stuck-proposed over appr
 Deno.test("extension: weak-merge suggestions (S09) appear in needs-decision", () => {
   const d = build(baseInput({
     mergeSuggestions: [
-      { signalId: "sentry:M", into: "sentry:S", confidence: 0.8, detail: "merge?", at: NOW },
+      {
+        signalId: "sentry:M",
+        into: "sentry:S",
+        suggestionId: 1,
+        confidence: 0.8,
+        detail: "merge?",
+        at: NOW,
+      },
     ],
   }));
   const nd = blockOf(d, "needs-decision");

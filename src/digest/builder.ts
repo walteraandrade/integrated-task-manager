@@ -74,11 +74,13 @@ export type DigestInput = {
   readonly agingCapturedTasks?: readonly AgingCapturedTask[];
 };
 
-// S09 placeholder shape — kept minimal; S09 owns the real fields. Carries enough
-// to rank (impact/recency via the same scoring) and to render the suggestion.
+// S09 shape — a weak-match SUGGESTION (never an auto-merge). Carries enough to
+// rank (impact/recency via the same scoring), to render the suggestion, and the
+// `suggestionId` the UI uses to confirm/dismiss it.
 export type MergeSuggestion = {
   readonly signalId: string;
   readonly into: string;
+  readonly suggestionId: number;
   readonly confidence: number;
   readonly detail: string;
   readonly at: string;
@@ -117,6 +119,8 @@ export type DigestEntry = {
   readonly enrichment: EnrichmentSummary | null;
   readonly issues: readonly OverlayIssue[];
   readonly at: string;
+  // Present only on merge-suggestion entries: the id the UI confirms/dismisses.
+  readonly suggestionId?: number;
 };
 
 export type DigestBlock = {
@@ -255,6 +259,7 @@ const needsDecisionBlock = (input: DigestInput): DigestBlock => {
     enrichment: s.enrichment ?? null,
     issues: [],
     at: s.at,
+    suggestionId: s.suggestionId,
   }));
 
   return {

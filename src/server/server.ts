@@ -3,6 +3,11 @@ import type { Db } from "../db/index.ts";
 import { selectLinearPort } from "../linear/index.ts";
 import { runIngest } from "../overlay/ingest.ts";
 import { listTriageItems } from "../signal/store.ts";
+import {
+  confirmMergeSuggestion,
+  dismissMergeSuggestion,
+  listMergeSuggestions,
+} from "../signal/merge-store.ts";
 import { enrichSignal } from "../enrichment/service.ts";
 import { listEnrichments } from "../enrichment/store.ts";
 import { confirmBatch, confirmOne, proposeVerdict } from "../verdict/service.ts";
@@ -13,6 +18,8 @@ import { latestPass } from "../pass/store.ts";
 import { buildDigest } from "../digest/service.ts";
 import { serveStatic } from "./static.ts";
 
+const MERGE_CONFIRM_RE = /^\/api\/merge-suggestions\/(\d+)\/confirm$/;
+const MERGE_DISMISS_RE = /^\/api\/merge-suggestions\/(\d+)\/dismiss$/;
 const ENRICH_RE = /^\/api\/triage-items\/([^/]+)\/enrich$/;
 const PROPOSE_RE = /^\/api\/triage-items\/([^/]+)\/propose$/;
 const CONFIRM_RE = /^\/api\/triage-items\/([^/]+)\/confirm$/;
@@ -52,6 +59,26 @@ const handleApi = async (
     }));
     const digest = buildDigest(db, config);
     return json({ digest, triageItems, lastPass: latestPass(db) ?? null });
+  }
+
+  if (pathname === "/api/merge-suggestions" && req.method === "GET") {
+    return json({ suggestions: listMergeSuggestions(db, "pending") });
+  }
+
+  // HITL confirm: collapse the two Signals into one Triage Item. Local only — the
+  // surviving Signal's verdict still gates any Linear write-back (no write here).
+  const mergeConfirmMatch = pathname.match(MERGE_CONFIRM_RE);
+  if (mergeConfirmMatch && req.method === "POST") {
+    const outcome = confirmMergeSuggestion(db, Number(mergeConfirmMatch[1]));
+    if (!outcome) return json({ error: "suggestion_not_found" }, 404);
+    return json(outcome);
+  }
+
+  const mergeDismissMatch = pathname.match(MERGE_DISMISS_RE);
+  if (mergeDismissMatch && req.method === "POST") {
+    const dismissed = dismissMergeSuggestion(db, Number(mergeDismissMatch[1]));
+    if (!dismissed) return json({ error: "suggestion_not_found" }, 404);
+    return json(dismissed);
   }
 
   if (pathname === "/api/triage-items/confirm" && req.method === "POST") {

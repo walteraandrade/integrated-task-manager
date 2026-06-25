@@ -1,6 +1,7 @@
 import type { Db } from "../db/index.ts";
 import type { Config } from "../config.ts";
 import { listTriageItems } from "../signal/store.ts";
+import { listMergeSuggestions } from "../signal/merge-store.ts";
 import { listEnrichments } from "../enrichment/store.ts";
 import { listVerdicts } from "../verdict/store.ts";
 import { diffSince } from "../overlay/changes.ts";
@@ -33,12 +34,26 @@ export const buildDigest = (
     enrichment: enrichments.get(t.signalId) ?? null,
   }));
 
+  // S09: weak-match suggestions are SUGGESTIONS only (never auto-merged); they
+  // surface in the needs-decision block, each carrying its id (for confirm/dismiss)
+  // and the pair + reasons. Enrichment of the absorbable side feeds ranking.
+  const mergeSuggestions = listMergeSuggestions(db, "pending").map((s) => ({
+    signalId: s.signalKeys[0],
+    into: s.signalKeys[1],
+    suggestionId: s.id,
+    confidence: s.score,
+    detail: `suggested merge ${s.signalKeys[0]} ↔ ${s.signalKeys[1]} — ${s.reasons.join("; ")}`,
+    at: s.createdAt,
+    enrichment: enrichments.get(s.signalKeys[0]) ?? enrichments.get(s.signalKeys[1]) ?? null,
+  }));
+
   const since = readLastPass(db) ?? "";
   const input: DigestInput = {
     items,
     changes: changes ?? diffSince(db, since),
     now: new Date().toISOString(),
     config: DEFAULT_DIGEST_CONFIG,
+    mergeSuggestions,
   };
   return build(input);
 };
