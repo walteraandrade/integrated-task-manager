@@ -9,6 +9,7 @@ import * as m0007 from "./0007_pass.ts";
 import * as m0008 from "./0008_regression.ts";
 import * as m0009 from "./0009_merge_suggestion.ts";
 import * as m0010 from "./0010_signal_alias.ts";
+import * as m0011 from "./0011_owner.ts";
 
 export type Migration = {
   readonly id: string;
@@ -26,4 +27,5 @@ export const migrations: readonly Migration[] = [
   m0008,
   m0009,
   m0010,
+  m0011,
 ];

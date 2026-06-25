@@ -69,6 +69,7 @@ type TriageItem = {
   strongKey: string;
   isTriageDebt: boolean;
   state: string | null;
+  owner: string | null;
   issues: OverlayIssue[];
   enrichment: EnrichmentSummary | null;
   verdict: VerdictState | null;
@@ -164,6 +165,22 @@ const runConfirm = async (signalKey: string): Promise<VerdictState & { writeBack
   return res.json();
 };
 
+const setOwner = async (
+  signalKey: string,
+  owner: string | null,
+): Promise<unknown> => {
+  const res = await fetch(
+    `/api/triage-items/${encodeURIComponent(signalKey)}/owner`,
+    {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ owner }),
+    },
+  );
+  if (!res.ok) throw new Error(`set owner failed: ${res.status}`);
+  return res.json();
+};
+
 const runBatchConfirm = async (signalKeys: string[]): Promise<unknown> => {
   const res = await fetch("/api/triage-items/confirm", {
     method: "POST",
@@ -240,6 +257,58 @@ function VerdictPanel({ verdict }: { verdict: VerdictState }) {
       {verdict.rationale && (
         <p style={{ margin: "4px 0 0", fontSize: 13, color: "#444" }}>{verdict.rationale}</p>
       )}
+    </div>
+  );
+}
+
+// Owner is a SEPARATE axis from the Verdict, meaningful only on `actionable`
+// items and set ONLY by the lead. Changing it is not a re-triage.
+function OwnerControl({ item }: { item: TriageItem }) {
+  const queryClient = useQueryClient();
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["digest"] });
+  const [draft, setDraft] = useState(item.owner ?? "");
+  const assign = useMutation({
+    mutationFn: (owner: string | null) => setOwner(item.signalId, owner),
+    onSuccess: invalidate,
+  });
+
+  return (
+    <div
+      style={{
+        marginTop: 8,
+        display: "flex",
+        gap: 6,
+        alignItems: "center",
+        fontSize: 13,
+      }}
+    >
+      <strong>Owner:</strong>
+      <span>{item.owner ?? "unassigned"}</span>
+      <input
+        type="text"
+        value={draft}
+        placeholder="assignee"
+        onChange={(e) => setDraft(e.target.value)}
+        style={{ marginLeft: "auto" }}
+      />
+      <button
+        onClick={() => assign.mutate(draft.trim() ? draft.trim() : null)}
+        disabled={assign.isPending}
+      >
+        {assign.isPending ? "Saving…" : "Set owner"}
+      </button>
+      {item.owner && (
+        <button
+          onClick={() => {
+            setDraft("");
+            assign.mutate(null);
+          }}
+          disabled={assign.isPending}
+        >
+          Clear
+        </button>
+      )}
+      {assign.isError && <span role="alert">Owner failed: {String(assign.error)}</span>}
     </div>
   );
 }
@@ -329,6 +398,7 @@ function TriageItemCard(
       {confirm.isError && <p role="alert">Confirm failed: {String(confirm.error)}</p>}
       {item.enrichment && <EnrichmentDetail enrichment={item.enrichment} />}
       {item.verdict && <VerdictPanel verdict={item.verdict} />}
+      {item.verdict?.verdict === "actionable" && <OwnerControl item={item} />}
       {item.writeBack.length > 0 && (
         <div style={{ marginTop: 6, fontSize: 12, color: "#1a7f37" }}>
           ✓ Written back to Linear ({item.writeBack.length}{" "}

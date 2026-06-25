@@ -11,6 +11,7 @@ import {
 import { enrichSignal } from "../enrichment/service.ts";
 import { listEnrichments } from "../enrichment/store.ts";
 import { confirmBatch, confirmOne, proposeVerdict } from "../verdict/service.ts";
+import { assignOwner } from "../owner/service.ts";
 import { listVerdicts } from "../verdict/store.ts";
 import { listMarkers, writeBackSignal } from "../writeback/writeback.ts";
 import { runPass } from "../pass/orchestrator.ts";
@@ -24,6 +25,7 @@ const ENRICH_RE = /^\/api\/triage-items\/([^/]+)\/enrich$/;
 const PROPOSE_RE = /^\/api\/triage-items\/([^/]+)\/propose$/;
 const CONFIRM_RE = /^\/api\/triage-items\/([^/]+)\/confirm$/;
 const WRITEBACK_RE = /^\/api\/triage-items\/([^/]+)\/writeback$/;
+const OWNER_RE = /^\/api\/triage-items\/([^/]+)\/owner$/;
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {
@@ -112,6 +114,23 @@ const handleApi = async (
     if (!verdict) return json({ error: "no_verdict", signalKey }, 404);
     const writeBack = await writeBackSignal(db, selectLinearPort(config), signalKey);
     return json({ ...verdict, writeBack: writeBack ?? null });
+  }
+
+  // Lead-only: set/change/clear the Owner of an actionable item. Maps to the
+  // Linear assignee on write-back. NOT a re-triage — never touches the verdict.
+  const ownerMatch = pathname.match(OWNER_RE);
+  if (ownerMatch && (req.method === "PUT" || req.method === "POST")) {
+    const signalKey = decodeURIComponent(ownerMatch[1]);
+    const body = await req.json().catch(() => null) as { owner?: string | null } | null;
+    if (!body || !("owner" in body)) {
+      return json({ error: "owner field required (string or null)" }, 400);
+    }
+    const owner = body.owner === null ? null : String(body.owner);
+    const result = await assignOwner(db, config, signalKey, owner);
+    if (!result.ok) {
+      return json(result, result.reason === "signal_not_found" ? 404 : 409);
+    }
+    return json(result);
   }
 
   const writeBackMatch = pathname.match(WRITEBACK_RE);

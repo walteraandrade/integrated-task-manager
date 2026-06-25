@@ -8,6 +8,7 @@ export type TriageItem = {
   readonly strongKey: string;
   readonly isTriageDebt: boolean;
   readonly state: SignalState;
+  readonly owner: string | null;
   readonly issues: readonly OverlayIssue[];
 };
 
@@ -15,6 +16,7 @@ type SignalRow = {
   readonly strong_key: string;
   readonly is_triage_debt: number;
   readonly state: string | null;
+  readonly owner: string | null;
 };
 
 // strong_key is the single Signal identity (PK). The resolver path must NEVER
@@ -120,7 +122,7 @@ export const resolveAndPersist = (db: Db): ResolveResult => {
 
 export const listTriageItems = (db: Db): readonly TriageItem[] => {
   const signals = db.prepare(
-    `SELECT strong_key, is_triage_debt, state FROM signal ORDER BY created_at DESC, strong_key`,
+    `SELECT strong_key, is_triage_debt, state, owner FROM signal ORDER BY created_at DESC, strong_key`,
   ).all() as SignalRow[];
   const issues = listOverlayIssues(db);
   const bySignal = new Map<string, OverlayIssue[]>();
@@ -135,6 +137,7 @@ export const listTriageItems = (db: Db): readonly TriageItem[] => {
     strongKey: row.strong_key,
     isTriageDebt: row.is_triage_debt === 1,
     state: row.state,
+    owner: row.owner,
     issues: bySignal.get(row.strong_key) ?? [],
   }));
 };

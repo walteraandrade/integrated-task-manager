@@ -12,6 +12,7 @@ import { listTriageItems } from "../signal/store.ts";
 import { proposeVerdict } from "../verdict/service.ts";
 import { confirmVerdict, recordProposed } from "../verdict/store.ts";
 import { propose, snapshotOf } from "../verdict/engine.ts";
+import { setOwner } from "../owner/store.ts";
 import { ACTIONABLE_STATUS, writeBackSignal } from "./writeback.ts";
 
 const SIGNAL = "sentry:4509876543"; // lin_001 + lin_002
@@ -114,6 +115,45 @@ Deno.test("write-back: idempotent — confirming/writing twice posts comment exa
   assertEquals(port.statuses().length, 2);
   assertEquals(second.wrote, false);
   assert(second.issues.every((r) => r.skipped));
+  db.close();
+});
+
+Deno.test("write-back: Owner maps to the Linear assignee for EVERY issue", async () => {
+  const db = await setup();
+  const port = createFixtureLinearPort();
+  proposeVerdict(db, SIGNAL);
+  confirmVerdict(db, SIGNAL);
+  setOwner(db, SIGNAL, "alice");
+
+  await writeBackSignal(db, port, SIGNAL);
+
+  assertEquals(port.assignees().length, 2);
+  assert(port.assignees().every((a) => a.assignee === "alice"));
+  assertEquals(port.assignees().map((a) => a.issueId).sort(), ["lin_001", "lin_002"]);
+  db.close();
+});
+
+Deno.test("write-back: changing the Owner re-triggers write-back; same owner is idempotent", async () => {
+  const db = await setup();
+  const port = createFixtureLinearPort();
+  proposeVerdict(db, SIGNAL);
+  confirmVerdict(db, SIGNAL);
+
+  setOwner(db, SIGNAL, "alice");
+  await writeBackSignal(db, port, SIGNAL);
+  assertEquals(port.assignees().length, 2); // alice x2
+
+  // Same owner again → idempotent, no new assignee write.
+  const same = (await writeBackSignal(db, port, SIGNAL))!;
+  assertEquals(port.assignees().length, 2);
+  assert(same.issues.every((r) => r.skipped));
+
+  // Change owner → content_hash differs → re-fires for each issue.
+  setOwner(db, SIGNAL, "bob");
+  const changed = (await writeBackSignal(db, port, SIGNAL))!;
+  assertEquals(port.assignees().length, 4);
+  assertEquals(port.assignees().slice(2).map((a) => a.assignee), ["bob", "bob"]);
+  assert(changed.issues.some((r) => !r.skipped));
   db.close();
 });
 

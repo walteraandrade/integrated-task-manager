@@ -14,6 +14,7 @@ const enrich = (issue: FixtureIssue): RawLinearIssue => {
 
 export type RecordedComment = { readonly issueId: string; readonly body: string };
 export type RecordedStatus = { readonly issueId: string; readonly status: string };
+export type RecordedAssignee = { readonly issueId: string; readonly assignee: string | null };
 
 // The fixture port additionally exposes its recorded write calls so dev + tests
 // can assert what WOULD be written to Linear without touching live data. This is
@@ -21,12 +22,14 @@ export type RecordedStatus = { readonly issueId: string; readonly status: string
 export type FixtureLinearPort = LinearPort & {
   readonly comments: () => readonly RecordedComment[];
   readonly statuses: () => readonly RecordedStatus[];
+  readonly assignees: () => readonly RecordedAssignee[];
   readonly reset: () => void;
 };
 
 export const createFixtureLinearPort = (): FixtureLinearPort => {
   const comments: RecordedComment[] = [];
   const statuses: RecordedStatus[] = [];
+  const assignees: RecordedAssignee[] = [];
   let counter = 0;
 
   return {
@@ -44,11 +47,17 @@ export const createFixtureLinearPort = (): FixtureLinearPort => {
       statuses.push({ issueId, status });
       return Promise.resolve();
     },
+    setAssignee: (issueId, assignee) => {
+      assignees.push({ issueId, assignee });
+      return Promise.resolve();
+    },
     comments: () => comments,
     statuses: () => statuses,
+    assignees: () => assignees,
     reset: () => {
       comments.length = 0;
       statuses.length = 0;
+      assignees.length = 0;
     },
   };
 };

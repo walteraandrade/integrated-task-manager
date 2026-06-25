@@ -138,4 +138,11 @@ export const createMcpLinearPort = (config: LinearMcpConfig): LinearPort => ({
         arguments: { id: issueId, state: status },
       });
     }),
+  setAssignee: (issueId, assignee) =>
+    withClient(config, async (client) => {
+      await client.callTool({
+        name: "save_issue",
+        arguments: { id: issueId, assignee },
+      });
+    }),
 });
