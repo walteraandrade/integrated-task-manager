@@ -3,7 +3,11 @@ import type { Db } from "../db/index.ts";
 import { selectLinearPort } from "../linear/index.ts";
 import { runIngest } from "../overlay/ingest.ts";
 import { listTriageItems } from "../signal/store.ts";
+import { enrichSignal } from "../enrichment/service.ts";
+import { listEnrichments } from "../enrichment/store.ts";
 import { serveStatic } from "./static.ts";
+
+const ENRICH_RE = /^\/api\/triage-items\/([^/]+)\/enrich$/;
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {
@@ -24,7 +28,20 @@ const handleApi = async (
   }
 
   if (pathname === "/api/digest" && req.method === "GET") {
-    return json({ triageItems: listTriageItems(db) });
+    const enrichments = listEnrichments(db);
+    const triageItems = listTriageItems(db).map((item) => ({
+      ...item,
+      enrichment: enrichments.get(item.signalId) ?? null,
+    }));
+    return json({ triageItems });
+  }
+
+  const enrichMatch = pathname.match(ENRICH_RE);
+  if (enrichMatch && req.method === "POST") {
+    const signalKey = decodeURIComponent(enrichMatch[1]);
+    const summary = await enrichSignal(db, config, signalKey);
+    if (!summary) return json({ error: "signal_not_found", signalKey }, 404);
+    return json(summary);
   }
 
   return json({ error: "not_found", path: pathname }, 404);

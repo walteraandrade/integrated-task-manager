@@ -4,6 +4,9 @@ export type Config = {
   readonly dbPath: string;
   readonly webDir: string;
   readonly linearMcpUrl: string | undefined;
+  readonly sentryMcpUrl: string | undefined;
+  readonly posthogMcpUrl: string | undefined;
+  readonly anthropicApiKey: string | undefined;
 };
 
 const num = (value: string | undefined, fallback: number): number => {
@@ -17,4 +20,7 @@ export const loadConfig = (env: { get(key: string): string | undefined } = Deno.
   dbPath: env.get("DB_PATH") ?? "./data/overlay.db",
   webDir: env.get("WEB_DIR") ?? "./web/dist",
   linearMcpUrl: env.get("LINEAR_MCP_URL") || undefined,
+  sentryMcpUrl: env.get("SENTRY_MCP_URL") || undefined,
+  posthogMcpUrl: env.get("POSTHOG_MCP_URL") || undefined,
+  anthropicApiKey: env.get("ANTHROPIC_API_KEY") || undefined,
 });

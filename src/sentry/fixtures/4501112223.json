@@ -1,0 +1,17 @@
+{
+  "issue": {
+    "sentryIssueId": "4501112223",
+    "title": "TypeError: cannot read properties of undefined (reading 'map')",
+    "status": "unresolved",
+    "category": "error",
+    "userCount": 27,
+    "events": 58,
+    "firstSeen": "2026-06-23T11:58:02.000Z",
+    "lastSeen": "2026-06-23T12:04:55.000Z",
+    "culprit": "OrderHistory (apps/web/src/components/OrderHistory.tsx)"
+  },
+  "resource": {
+    "fingerprint": "orderhistory-undefined-map",
+    "stacktrace": "TypeError: cannot read properties of undefined (reading 'map')\n    at OrderHistory (apps/web/src/components/OrderHistory.tsx:23:34)\n    at renderWithHooks (react-dom.production.min.js:157:1)\n\n  21 | export function OrderHistory({ orders }) {\n  22 |   return (\n> 23 |     <ul>{orders.map((o) => <li key={o.id}>{o.total}</li>)}</ul>\n     |                  ^\n  24 |   );\n  25 | }\n\nNote: `orders` is undefined on first render before the fetch resolves."
+  }
+}

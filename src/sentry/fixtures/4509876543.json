@@ -1,0 +1,17 @@
+{
+  "issue": {
+    "sentryIssueId": "4509876543",
+    "title": "PrismaClientKnownRequestError: Unique constraint failed on the fields: (`email`)",
+    "status": "unresolved",
+    "category": "error",
+    "userCount": 312,
+    "events": 1487,
+    "firstSeen": "2026-06-20T08:11:42.000Z",
+    "lastSeen": "2026-06-24T15:43:10.000Z",
+    "culprit": "POST /api/checkout (apps/api/src/checkout/checkout.service.ts)"
+  },
+  "resource": {
+    "fingerprint": "prisma-unique-constraint-email-checkout",
+    "stacktrace": "PrismaClientKnownRequestError: Unique constraint failed on the fields: (`email`)\n    at CheckoutService.createGuestAccount (apps/api/src/checkout/checkout.service.ts:84:23)\n    at CheckoutController.checkout (apps/api/src/checkout/checkout.controller.ts:41:30)\n    at processTicksAndRejections (node:internal/process/task_queues:95:5)\n\n  82 |   async createGuestAccount(email: string) {\n  83 |     // No existence check before insert under concurrent checkout\n> 84 |     return this.prisma.user.create({ data: { email, role: 'guest' } });\n     |                       ^\n  85 |   }\n\nPrisma error code: P2002 (unique constraint)"
+  }
+}
