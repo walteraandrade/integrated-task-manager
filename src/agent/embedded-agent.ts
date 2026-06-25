@@ -2,6 +2,7 @@ import Anthropic from "npm:@anthropic-ai/sdk";
 import type { RootCauseInput } from "./analyzer.ts";
 import type { DraftInput } from "./drafter.ts";
 import type { IssueDraft } from "../linear/port.ts";
+import type { ChatEvent, ChatTurnInput } from "./chat.ts";
 
 export type EmbeddedAgentConfig = {
   readonly apiKey: string;
@@ -90,6 +91,55 @@ const parseDrafts = (text: string): readonly IssueDraft[] => {
   }
 };
 
+// S12 deep-dive chat. Per ADR 0004 this is a CONVERSATION surface over the
+// embedded agent — NOT chat ingestion of external requests. The agent is seeded
+// with the selected Signal's grounding so the conversation starts grounded; MCP
+// tools (Sentry/PostHog/Linear) are wired host-side via `tools` (ADR 0005), so
+// the browser never sees credentials.
+const CHAT_SYSTEM = [
+  "You are the triage assistant's embedded analyst, in an interactive deep-dive",
+  "over ONE Triage Item. You are given that Signal's enrichment context (root",
+  "cause + Sentry metrics) and issue context. Answer the lead's questions grounded",
+  "in that evidence; use the host-side MCP tools (Sentry/PostHog/Linear) to fetch",
+  "more when needed. Be concise. Do not invent code you cannot see; flag uncertainty.",
+].join(" ");
+
+const buildGroundingPrompt = (input: ChatTurnInput): string => {
+  const { grounding } = input;
+  const e = grounding.enrichment;
+  const lines = [
+    `Triage Item: Signal ${grounding.strongKey}`,
+    "Issues:",
+    ...grounding.issues.map((i) => `  - ${i.identifier ?? "?"}: ${i.title ?? "(no title)"}`),
+  ];
+  if (e && !e.skipped && e.sentry) {
+    lines.push(
+      "",
+      "Sentry:",
+      `  title: ${e.sentry.title}`,
+      `  users affected: ${e.sentry.userCount ?? "?"}`,
+      `  events: ${e.sentry.events ?? "?"}`,
+      `  last seen: ${e.sentry.lastSeen ?? "?"}`,
+      `  culprit: ${e.sentry.culprit ?? "?"}`,
+    );
+    if (e.rootCause) lines.push("", `Root cause (${e.rootCauseBy}): ${e.rootCause}`);
+    if (e.stacktraceExcerpt) lines.push("", "Stacktrace excerpt:", e.stacktraceExcerpt);
+  } else if (e?.skipped) {
+    lines.push("", `Not enriched: ${e.reason ?? "no Sentry reference"}`);
+  } else {
+    lines.push("", "This Signal has not been enriched yet.");
+  }
+  return lines.join("\n");
+};
+
+// The grounding is delivered as the first user turn (a stable prefix), followed by
+// the actual conversation. Anthropic requires the first message to be `user`.
+const toMessages = (input: ChatTurnInput): Anthropic.MessageParam[] => [
+  { role: "user", content: buildGroundingPrompt(input) },
+  { role: "assistant", content: "Grounded on this Triage Item. How can I help with the deep-dive?" },
+  ...input.messages.map((m) => ({ role: m.role, content: m.content })),
+];
+
 const textOf = (message: Anthropic.Message): string =>
   message.content
     .filter((b): b is Anthropic.TextBlock => b.type === "text")
@@ -126,6 +176,32 @@ export const createEmbeddedAgent = (config: EmbeddedAgentConfig) => {
       });
       const message = await stream.finalMessage();
       return parseDrafts(textOf(message));
+    },
+    // S12: stream a chat turn from the SAME embedded agent. Tool-call events are
+    // surfaced so the UI can render host-side MCP invocations inline.
+    streamChat: async function* (input: ChatTurnInput): AsyncIterable<ChatEvent> {
+      const stream = client.messages.stream({
+        model,
+        max_tokens: 4096,
+        thinking: { type: "adaptive" },
+        system: CHAT_SYSTEM,
+        messages: toMessages(input),
+      });
+      for await (const event of stream) {
+        if (event.type === "content_block_start" && event.content_block.type === "tool_use") {
+          yield {
+            type: "tool_call",
+            name: event.content_block.name,
+            input: (event.content_block.input ?? {}) as Record<string, unknown>,
+          };
+        } else if (
+          event.type === "content_block_delta" && event.delta.type === "text_delta"
+        ) {
+          yield { type: "text", delta: event.delta.text };
+        }
+      }
+      await stream.finalMessage();
+      yield { type: "done", answeredBy: "claude" };
     },
   };
 };

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChatPanel } from "../chat/ChatPanel";
 
 type OverlayIssue = {
   id: string;
@@ -500,6 +501,7 @@ function TriageItemCard(
 ) {
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["digest"] });
+  const [chatOpen, setChatOpen] = useState(false);
   const enrich = useMutation({ mutationFn: () => runEnrich(item.signalId), onSuccess: invalidate });
   const propose = useMutation({
     mutationFn: () => runPropose(item.signalId),
@@ -543,6 +545,9 @@ function TriageItemCard(
               {confirm.isPending ? "Confirming…" : "Confirm"}
             </button>
           )}
+          <button onClick={() => setChatOpen((o) => !o)}>
+            {chatOpen ? "Close chat" : "Deep-dive chat"}
+          </button>
         </span>
       </header>
       <table>
@@ -584,6 +589,7 @@ function TriageItemCard(
           {new Date(item.writeBack[0].writtenBackAt).toLocaleString()}
         </div>
       )}
+      {chatOpen && <ChatPanel signalKey={item.signalId} strongKey={item.strongKey} />}
     </article>
   );
 }

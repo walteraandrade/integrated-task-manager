@@ -20,6 +20,8 @@ import { buildDigest } from "../digest/service.ts";
 import { selectIssueDrafter } from "../agent/index.ts";
 import { capture } from "../captured-task/service.ts";
 import { closeCapturedTask, getCapturedTask, listCapturedTasks } from "../captured-task/store.ts";
+import { type ChatRequest, streamChat } from "../chat/service.ts";
+import type { ChatMessage } from "../agent/index.ts";
 import { serveStatic } from "./static.ts";
 
 const MERGE_CONFIRM_RE = /^\/api\/merge-suggestions\/(\d+)\/confirm$/;
@@ -36,6 +38,51 @@ const json = (body: unknown, status = 200): Response =>
     status,
     headers: { "content-type": "application/json; charset=utf-8" },
   });
+
+const parseChatBody = (body: unknown): ChatRequest | null => {
+  const b = body as { signalKey?: unknown; messages?: unknown } | null;
+  if (!b || typeof b.signalKey !== "string" || !Array.isArray(b.messages)) return null;
+  const messages = b.messages
+    .map((m): ChatMessage | null => {
+      const r = m as { role?: unknown; content?: unknown };
+      if ((r.role !== "user" && r.role !== "assistant") || typeof r.content !== "string") {
+        return null;
+      }
+      return { role: r.role, content: r.content };
+    })
+    .filter((m): m is ChatMessage => m !== null);
+  return { signalKey: b.signalKey, messages };
+};
+
+// SSE stream of ChatEvents from the embedded agent. One `data:` line per event;
+// the client parses the JSON. Credentials stay host-side — the request carries
+// only the Signal id + messages.
+const sse = (events: AsyncIterable<unknown>): Response => {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      try {
+        for await (const event of events) {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        controller.enqueue(
+          encoder.encode(`data: ${JSON.stringify({ type: "error", message })}\n\n`),
+        );
+      } finally {
+        controller.close();
+      }
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-cache",
+      "connection": "keep-alive",
+    },
+  });
+};
 
 // Future slices register their routes under /api here (passes, verdicts...).
 const handleApi = async (
@@ -69,6 +116,17 @@ const handleApi = async (
 
   if (pathname === "/api/merge-suggestions" && req.method === "GET") {
     return json({ suggestions: listMergeSuggestions(db, "pending") });
+  }
+
+  // Deep-dive chat (S12). Streams the SAME embedded agent the Pass uses, seeded
+  // with the selected Triage Item's enrichment context. MCP host-side; the client
+  // sends only the Signal id + messages — never credentials (read from env).
+  if (pathname === "/api/chat" && req.method === "POST") {
+    const request = parseChatBody(await req.json().catch(() => null));
+    if (!request) return json({ error: "signalKey and messages[] required" }, 400);
+    const events = streamChat(db, config, request);
+    if (!events) return json({ error: "signal_not_found", signalKey: request.signalKey }, 404);
+    return sse(events);
   }
 
   // Request stream (S11). Capture a manual external request → Claude drafts the
