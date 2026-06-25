@@ -85,7 +85,28 @@ type PassRecord = {
   error: string | null;
 };
 
-type DigestResponse = { triageItems: TriageItem[]; lastPass: PassRecord | null };
+type DigestEntry = {
+  signalId: string;
+  strongKey: string;
+  reason: string;
+  detail: string;
+  isRegression: boolean;
+  score: number;
+};
+
+type DigestBlock = {
+  key: "needs-decision" | "changed" | "going-stale";
+  title: string;
+  entries: DigestEntry[];
+};
+
+type Digest = {
+  blocks: DigestBlock[];
+  generatedAt: string;
+  decisionCount: number;
+};
+
+type DigestResponse = { digest: Digest; triageItems: TriageItem[]; lastPass: PassRecord | null };
 
 type PassResult = PassRecord & { changes: unknown[] };
 
@@ -319,6 +340,64 @@ function TriageItemCard(
   );
 }
 
+const reasonLabel = (reason: string): string =>
+  ({
+    "proposed": "confirm proposed verdict",
+    "regression-reopen": "re-confirm — regression",
+    "merge-suggestion": "review merge suggestion",
+    "new": "new Signal",
+    "escalated": "escalated",
+    "regression": "regression",
+    "stuck-proposed": "stuck in proposed",
+    "approaching-sla": "approaching SLA",
+    "aging-captured-task": "aging task",
+  })[reason] ?? reason;
+
+function DigestEntryRow({ entry }: { entry: DigestEntry }) {
+  return (
+    <li style={{ display: "flex", gap: 8, alignItems: "baseline", padding: "4px 0" }}>
+      <strong>{entry.strongKey}</strong>
+      {entry.isRegression && (
+        <mark style={{ background: "#fde2e2", color: "#a11" }} title="Regression — re-confirm">
+          regression
+        </mark>
+      )}
+      <span style={{ fontSize: 13, color: "#555" }}>{entry.detail}</span>
+      <span style={{ marginLeft: "auto", fontSize: 11, color: "#999" }}>
+        {reasonLabel(entry.reason)} · {entry.score.toFixed(2)}
+      </span>
+    </li>
+  );
+}
+
+function DigestWorklist({ digest }: { digest: Digest }) {
+  return (
+    <div style={{ margin: "12px 0" }}>
+      {digest.blocks.map((block) => (
+        <section
+          key={block.key}
+          style={{ border: "1px solid #ddd", borderRadius: 6, padding: 12, marginBottom: 12 }}
+        >
+          <h2 style={{ fontSize: 15, margin: "0 0 6px" }}>
+            {block.title} ({block.entries.length})
+            {block.key === "needs-decision" && digest.decisionCount > 0 &&
+              ` · ${digest.decisionCount} to decide`}
+          </h2>
+          {block.entries.length === 0
+            ? <p style={{ margin: 0, color: "#999", fontSize: 13 }}>Nothing here.</p>
+            : (
+              <ol style={{ listStyle: "none", padding: 0, margin: 0 }}>
+                {block.entries.map((e) => (
+                  <DigestEntryRow key={`${block.key}:${e.signalId}:${e.reason}`} entry={e} />
+                ))}
+              </ol>
+            )}
+        </section>
+      ))}
+    </div>
+  );
+}
+
 export function DigestRoute() {
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["digest"] });
@@ -329,6 +408,7 @@ export function DigestRoute() {
   const pass = useMutation({ mutationFn: runPass, onSuccess: invalidate });
 
   const triageItems = digest.data?.triageItems ?? [];
+  const worklist = digest.data?.digest ?? null;
   const lastPass = digest.data?.lastPass ?? null;
   const confirmable = triageItems.filter((i) => i.verdict?.status === "proposed");
 
@@ -405,10 +485,13 @@ export function DigestRoute() {
       {digest.isLoading && <p>Loading…</p>}
       {digest.isError && <p role="alert">Could not load digest.</p>}
 
+      {worklist && <DigestWorklist digest={worklist} />}
+
       {!digest.isLoading && triageItems.length === 0 && (
         <p>No Triage Items yet. Run ingest to pull the error stream from Linear.</p>
       )}
 
+      <h2 style={{ fontSize: 15, marginTop: 16 }}>All Triage Items</h2>
       {triageItems.map((item) => (
         <TriageItemCard
           key={item.signalId}
