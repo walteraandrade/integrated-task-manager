@@ -71,13 +71,31 @@ const escalatedSignals = (db: Db, since: string): readonly OverlayChange[] => {
 };
 
 // --- S07 SEAM -------------------------------------------------------------
-// Regression detection plugs in here: read each Signal's verdict_history for a
-// previously-dispatched (confirmed) verdict that has gone quiet, then compare
-// its dispatch-time MetricsSnapshot (events_at/last_seen_at/fingerprint_at)
-// against current enrichment to tell "active again" apart from "never stopped".
-// Append the resulting `regression` OverlayChange rows to the array returned
-// below. Keep it query + classify (testable) like the detectors above.
-const regressedSignals = (_db: Db, _since: string): readonly OverlayChange[] => [];
+// Regression detection is decided in the Verdict Engine (detectRegression) and
+// persisted by reopenAsRegression, which reopens a recurring confirmed dispatch
+// to 'proposed' carrying is_regression. Here we just report those reopens that
+// happened since `since`: a verdict flagged is_regression whose reopen
+// (proposed_at) is newer than the last Pass. Pure query + filter, like above.
+type RegressionRow = {
+  readonly signal_id: string;
+  readonly rationale: string | null;
+  readonly proposed_at: string;
+};
+
+const regressedSignals = (db: Db, since: string): readonly OverlayChange[] => {
+  const rows = db.prepare(
+    `SELECT signal_id, rationale, proposed_at
+     FROM verdict
+     WHERE is_regression = 1 AND status = 'proposed' AND proposed_at > ?
+     ORDER BY proposed_at, signal_id`,
+  ).all(since) as RegressionRow[];
+  return rows.map((r) => ({
+    signalId: r.signal_id,
+    kind: "regression" as const,
+    detail: r.rationale ?? "dispatched verdict recurring",
+    at: r.proposed_at,
+  }));
+};
 // --------------------------------------------------------------------------
 
 export const diffSince = (db: Db, since: string): readonly OverlayChange[] => [

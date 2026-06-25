@@ -6,6 +6,9 @@ import { diffSince, type OverlayChange } from "../overlay/changes.ts";
 import { listTriageItems } from "../signal/store.ts";
 import { enrichSignal } from "../enrichment/service.ts";
 import { proposeVerdict } from "../verdict/service.ts";
+import { getEnrichment } from "../enrichment/store.ts";
+import { metricsOf } from "../verdict/engine.ts";
+import { getVerdict, reopenAsRegression } from "../verdict/store.ts";
 import { advanceLastPass, readLastPass } from "./watermark.ts";
 import { type PassRecord, recordPass } from "./store.ts";
 
@@ -22,12 +25,28 @@ export type PassDeps = {
   readonly ingest: (db: Db, config: Config) => Promise<unknown>;
   readonly enrich: (db: Db, config: Config, signalKey: string) => Promise<unknown>;
   readonly propose: (db: Db, signalKey: string) => unknown;
+  // Detect a Regression on a standing CONFIRMED dispatched verdict and reopen it
+  // to 'proposed' (no write-back). Returns whether it reopened, so the Pass can
+  // skip re-proposing a just-reopened item (no duplicate history). Pure decision
+  // logic lives in the Verdict Engine; this only wires persistence.
+  readonly detectRegression: (db: Db, signalKey: string) => boolean;
+};
+
+const reopenIfRegressed = (db: Db, signalKey: string): boolean => {
+  const standing = getVerdict(db, signalKey);
+  if (!standing || standing.status !== "confirmed") return false;
+  const enrichment = getEnrichment(db, signalKey);
+  if (!enrichment) return false;
+  const before = standing.isRegression;
+  const after = reopenAsRegression(db, signalKey, metricsOf(enrichment));
+  return !!after && after.isRegression && !before;
 };
 
 export const defaultPassDeps: PassDeps = {
   ingest: (db, config) => runIngest(db, selectLinearPort(config)),
   enrich: (db, config, signalKey) => enrichSignal(db, config, signalKey),
   propose: (db, signalKey) => proposeVerdict(db, signalKey),
+  detectRegression: (db, signalKey) => reopenIfRegressed(db, signalKey),
 };
 
 // One Pass: ingest → resolve (inside ingest) → enrich → propose → change-detect.
@@ -51,6 +70,18 @@ export const runPass = async (
     for (const item of items) {
       const summary = await deps.enrich(db, config, item.signalId);
       if (summary) enriched++;
+      // A standing CONFIRMED verdict is the human's decision: the Pass never
+      // re-proposes over it. It is only reopened by regression detection — a
+      // recurrence after going quiet — which leaves it 'proposed' for re-confirm.
+      const standing = getVerdict(db, item.signalId);
+      if (standing && standing.status === "confirmed") {
+        deps.detectRegression(db, item.signalId);
+        continue;
+      }
+      // A reopened regression is 'proposed' awaiting re-confirm: do NOT re-propose
+      // over it, or its verdict label + regression rationale (the human's context)
+      // get overwritten before they can act. Mirrors the confirmed-skip above.
+      if (standing && standing.isRegression) continue;
       const verdict = deps.propose(db, item.signalId);
       if (verdict) proposed++;
     }

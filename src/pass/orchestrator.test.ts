@@ -4,7 +4,7 @@ import { migrate } from "../db/migrate.ts";
 import { loadConfig } from "../config.ts";
 import { createFixtureLinearPort } from "../linear/fixture-adapter.ts";
 import { runIngest } from "../overlay/ingest.ts";
-import { type PassDeps, runPass } from "./orchestrator.ts";
+import { defaultPassDeps, type PassDeps, runPass } from "./orchestrator.ts";
 import { readLastPass } from "./watermark.ts";
 
 const config = loadConfig({ get: () => undefined });
@@ -22,6 +22,7 @@ const fixtureDeps: PassDeps = {
   enrich: (db, cfg, key) =>
     import("../enrichment/service.ts").then((m) => m.enrichSignal(db, cfg, key)),
   propose: (db, key) => import("../verdict/service.ts").then((m) => m.proposeVerdict(db, key)),
+  detectRegression: defaultPassDeps.detectRegression,
 };
 
 Deno.test("runPass advances last_pass on success", async () => {
@@ -40,6 +41,7 @@ Deno.test("a failed Pass does NOT advance last_pass", async () => {
     ingest: () => Promise.reject(new Error("ingest boom")),
     enrich: () => Promise.resolve(undefined),
     propose: () => undefined,
+    detectRegression: () => false,
   };
 
   const { pass } = await runPass(db, config, failing);
@@ -55,6 +57,7 @@ Deno.test("a failed step mid-Pass leaves the watermark stale for retry", async (
     ingest: (d) => runIngest(d, createFixtureLinearPort()),
     enrich: () => Promise.reject(new Error("enrich boom")),
     propose: () => undefined,
+    detectRegression: () => false,
   };
 
   const { pass } = await runPass(db, config, failingEnrich);

@@ -6,6 +6,7 @@ import * as m0004 from "./0004_enrichment.ts";
 import * as m0005 from "./0005_verdict.ts";
 import * as m0006 from "./0006_writeback.ts";
 import * as m0007 from "./0007_pass.ts";
+import * as m0008 from "./0008_regression.ts";
 
 export type Migration = {
   readonly id: string;
@@ -20,4 +21,5 @@ export const migrations: readonly Migration[] = [
   m0005,
   m0006,
   m0007,
+  m0008,
 ];

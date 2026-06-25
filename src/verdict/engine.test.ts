@@ -1,6 +1,14 @@
 import { assert, assertEquals } from "@std/assert";
 import type { EnrichmentSummary } from "../enrichment/summary.ts";
-import { propose, type VerdictHistoryEntry, VERDICTS } from "./engine.ts";
+import {
+  type CurrentMetrics,
+  dataMoved,
+  detectRegression,
+  type MetricsSnapshot,
+  propose,
+  type VerdictHistoryEntry,
+  VERDICTS,
+} from "./engine.ts";
 
 const NOW = Date.parse("2026-06-25T00:00:00.000Z");
 
@@ -111,4 +119,130 @@ Deno.test("propose: is pure — returns a value, mutates no input", () => {
 Deno.test("propose: deterministic — same inputs give same output", () => {
   const e = enrichment({ sentry: { userCount: 7, events: 12 } });
   assertEquals(propose(e, [], NOW), propose(e, [], NOW));
+});
+
+// --- Regression detection (pure) ------------------------------------------
+
+const dispatch = (
+  verdict: "false-positive" | "wontfix" | "stale",
+  snapshot: MetricsSnapshot,
+  at: string,
+): VerdictHistoryEntry => ({
+  verdict,
+  status: "confirmed",
+  rationale: "dispatched",
+  snapshot,
+  at,
+});
+
+const metrics = (over: Partial<CurrentMetrics> = {}): CurrentMetrics => ({
+  events: 50,
+  lastSeen: "2026-06-24T00:00:00.000Z",
+  fingerprint: "fp-1",
+  ...over,
+});
+
+Deno.test("detectRegression: confirmed false-positive that went quiet then recurs → regression", () => {
+  // Dispatched 2026-05-01 with lastSeen 2026-04-01 (quiet ~30d before dispatch).
+  const history = [
+    dispatch(
+      "false-positive",
+      { events: 12, lastSeen: "2026-04-01T00:00:00.000Z", fingerprint: "fp-1" },
+      "2026-05-01T00:00:00.000Z",
+    ),
+  ];
+  // Now: more events AND lastSeen advanced well past the dispatch → active again.
+  const r = detectRegression(history, metrics({ events: 80, lastSeen: "2026-06-24T00:00:00.000Z" }));
+  assertEquals(r.isRegression, true);
+  assertEquals(r.priorVerdict, "false-positive");
+  assertEquals(r.priorAt, "2026-05-01T00:00:00.000Z");
+  assert(r.reason && r.reason.includes("false-positive"));
+});
+
+Deno.test("detectRegression: stale and wontfix dispatches also regress on recurrence", () => {
+  for (const v of ["stale", "wontfix"] as const) {
+    const history = [
+      dispatch(
+        v,
+        { events: 5, lastSeen: "2026-04-01T00:00:00.000Z", fingerprint: "fp-1" },
+        "2026-05-01T00:00:00.000Z",
+      ),
+    ];
+    const r = detectRegression(history, metrics({ events: 40 }));
+    assertEquals(r.isRegression, true);
+    assertEquals(r.priorVerdict, v);
+  }
+});
+
+Deno.test("detectRegression: continuously-active wontfix is NOT a regression (never went quiet)", () => {
+  // lastSeen at dispatch ≈ dispatch time → it was still firing when dispatched.
+  const history = [
+    dispatch(
+      "wontfix",
+      { events: 1000, lastSeen: "2026-05-01T00:00:00.000Z", fingerprint: "fp-1" },
+      "2026-05-01T00:00:00.000Z",
+    ),
+  ];
+  // Still firing now with more events — "never stopped", not "came back".
+  const r = detectRegression(history, metrics({ events: 5000 }));
+  assertEquals(r.isRegression, false);
+});
+
+Deno.test("detectRegression: non-dispatched prior (actionable) recurring is not a regression", () => {
+  const history: VerdictHistoryEntry[] = [
+    {
+      verdict: "actionable",
+      status: "confirmed",
+      rationale: "real impact",
+      snapshot: { events: 10, lastSeen: "2026-04-01T00:00:00.000Z", fingerprint: "fp-1" },
+      at: "2026-05-01T00:00:00.000Z",
+    },
+  ];
+  assertEquals(detectRegression(history, metrics({ events: 100 })).isRegression, false);
+});
+
+Deno.test("detectRegression: a PROPOSED-only dispatch never gates a regression", () => {
+  const history: VerdictHistoryEntry[] = [
+    {
+      verdict: "false-positive",
+      status: "proposed",
+      rationale: "auto",
+      snapshot: { events: 12, lastSeen: "2026-04-01T00:00:00.000Z", fingerprint: "fp-1" },
+      at: "2026-05-01T00:00:00.000Z",
+    },
+  ];
+  assertEquals(detectRegression(history, metrics({ events: 100 })).isRegression, false);
+});
+
+Deno.test("detectRegression: quiet dispatch but no fresh activity now → not a regression", () => {
+  const history = [
+    dispatch(
+      "false-positive",
+      { events: 12, lastSeen: "2026-04-01T00:00:00.000Z", fingerprint: "fp-1" },
+      "2026-05-01T00:00:00.000Z",
+    ),
+  ];
+  // events flat at 12, lastSeen unchanged (still the old quiet date) → no recurrence.
+  const r = detectRegression(history, metrics({ events: 12, lastSeen: "2026-04-01T00:00:00.000Z" }));
+  assertEquals(r.isRegression, false);
+});
+
+Deno.test("detectRegression: empty history → not a regression", () => {
+  assertEquals(detectRegression([], metrics()).isRegression, false);
+});
+
+// --- changed flag (pure) ---------------------------------------------------
+
+Deno.test("dataMoved: true when a metric differs from the last snapshot", () => {
+  const last: MetricsSnapshot = { events: 100, lastSeen: "2026-06-01T00:00:00.000Z", fingerprint: "fp-1" };
+  assertEquals(dataMoved(last, metrics({ events: 200, lastSeen: "2026-06-01T00:00:00.000Z", fingerprint: "fp-1" })), true);
+});
+
+Deno.test("dataMoved: false when every metric is unchanged", () => {
+  const last: MetricsSnapshot = { events: 100, lastSeen: "2026-06-01T00:00:00.000Z", fingerprint: "fp-1" };
+  assertEquals(dataMoved(last, { events: 100, lastSeen: "2026-06-01T00:00:00.000Z", fingerprint: "fp-1" }), false);
+});
+
+Deno.test("dataMoved: false when there is no prior snapshot", () => {
+  assertEquals(dataMoved(null, metrics()), false);
 });
