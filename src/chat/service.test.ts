@@ -79,12 +79,9 @@ Deno.test("chat: stream contract carries tool-call events (host-side MCP, render
 Deno.test("chat: credentials never leave host-side — request contract has no API key", () => {
   const db = openDb(":memory:");
   migrate(db);
-  // The chat request contract is exactly { signalKey, messages } — there is no
-  // place to carry an API key. Creds are read from config (env) only.
-  const config = loadConfig({ get: (k) => (k === "ANTHROPIC_API_KEY" ? "sk-secret" : undefined) });
-  assertEquals(config.anthropicApiKey, "sk-secret");
-
-  // A typed ChatRequest cannot carry creds; assert the public field names.
+  // ADR 0007: there are no API keys at all — the embedded agent runs via the
+  // `claude -p` CLI on the user's subscription. The chat request contract is
+  // exactly { signalKey, messages } with no place to carry creds.
   const request = { signalKey: "x", messages: [] as const };
   assertEquals(Object.keys(request).sort(), ["messages", "signalKey"]);
   db.close();

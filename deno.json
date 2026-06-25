@@ -3,11 +3,11 @@
   "version": "0.0.0",
   "exports": "./main.ts",
   "tasks": {
-    "start": "deno run --allow-net --allow-read --allow-write --allow-env main.ts",
-    "dev": "deno run --watch --allow-net --allow-read --allow-write --allow-env main.ts",
+    "start": "deno run --allow-net --allow-read --allow-write --allow-env --allow-run=claude main.ts",
+    "dev": "deno run --watch --allow-net --allow-read --allow-write --allow-env --allow-run=claude main.ts",
     "build": "(npm --prefix web ci || npm --prefix web install) && npm --prefix web run build",
     "check": "deno check main.ts src/",
-    "test": "deno test --allow-read --allow-write --allow-env"
+    "test": "ITM_AGENT=stub deno test --allow-read --allow-write --allow-env"
   },
   "imports": {
     "@std/assert": "jsr:@std/assert@^1.0.10",

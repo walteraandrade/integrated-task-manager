@@ -1,7 +1,8 @@
 import type { Config } from "../config.ts";
 import type { LinearPort } from "./port.ts";
 import { createFixtureLinearPort } from "./fixture-adapter.ts";
-import { createMcpLinearPort } from "./mcp-adapter.ts";
+import { createClaudeLinearPort } from "./claude-adapter.ts";
+import { useClaudeCli } from "../agent/claude-cli.ts";
 
 export type {
   CreatedIssue,
@@ -18,18 +19,7 @@ export type {
   RecordedStatus,
 } from "./fixture-adapter.ts";
 
-export const selectLinearPort = (config: Config): LinearPort => {
-  if (config.linearMcpUrl) {
-    return createMcpLinearPort({ url: config.linearMcpUrl });
-  }
-  return createFixtureLinearPort();
-};
-
-export const requireMcpLinearPort = (config: Config): LinearPort => {
-  if (!config.linearMcpUrl) {
-    throw new Error(
-      "Linear MCP not configured: set LINEAR_MCP_URL to use the real adapter.",
-    );
-  }
-  return createMcpLinearPort({ url: config.linearMcpUrl });
-};
+// ADR 0007: claude-cli adapter by default when `claude` is available; else the
+// recording fixture (offline / tests / ITM_AGENT=stub).
+export const selectLinearPort = (config: Config): LinearPort =>
+  useClaudeCli(config) ? createClaudeLinearPort() : createFixtureLinearPort();

@@ -8,6 +8,7 @@ import { createClaudeDrafter } from "./claude-drafter.ts";
 import { createStubDrafter } from "./stub-drafter.ts";
 import { createClaudeChatStreamer } from "./claude-chat-streamer.ts";
 import { createStubChatStreamer } from "./stub-chat-streamer.ts";
+import { useClaudeCli } from "./claude-cli.ts";
 
 export type { RootCauseAnalyzer, RootCauseInput, RootCauseSummary } from "./analyzer.ts";
 export type { CaptureScope, DraftInput, DraftResult, IssueDrafter } from "./drafter.ts";
@@ -18,36 +19,21 @@ export type {
   ChatStreamer,
   ChatTurnInput,
 } from "./chat.ts";
-export { createEmbeddedAgent } from "./embedded-agent.ts";
 export { createStubAnalyzer } from "./stub-analyzer.ts";
 export { createStubDrafter } from "./stub-drafter.ts";
 export { createStubChatStreamer } from "./stub-chat-streamer.ts";
+export { claudeAvailable, useClaudeCli } from "./claude-cli.ts";
 
-// Default to the stub when ANTHROPIC_API_KEY is absent, so `deno task start`
-// + enrich works with zero creds.
-export const selectRootCauseAnalyzer = (config: Config): RootCauseAnalyzer => {
-  if (config.anthropicApiKey) {
-    return createClaudeAnalyzer(config.anthropicApiKey);
-  }
-  return createStubAnalyzer();
-};
+// ADR 0007: the analyzer is PURE reasoning over already-fetched inputs (no MCP),
+// driven by `claude -p`. claude-cli by default when available; stub offline / tests.
+export const selectRootCauseAnalyzer = (config: Config): RootCauseAnalyzer =>
+  useClaudeCli(config) ? createClaudeAnalyzer() : createStubAnalyzer();
 
-// Same selection rule for the issue drafter (S11): stub default when no API key,
-// so manual capture + drafting works with zero creds.
-export const selectIssueDrafter = (config: Config): IssueDrafter => {
-  if (config.anthropicApiKey) {
-    return createClaudeDrafter(config.anthropicApiKey);
-  }
-  return createStubDrafter();
-};
+// Same selection rule for the issue drafter (S11): pure reasoning via `claude -p`.
+export const selectIssueDrafter = (config: Config): IssueDrafter =>
+  useClaudeCli(config) ? createClaudeDrafter() : createStubDrafter();
 
-// Same selection rule for the deep-dive chat (S12): stub default when no API key,
-// so `deno task start` + the chat UI work out of the box. The real streamer drives
-// the SAME embedded agent the Pass uses (ADR 0005); the stub echoes a deterministic
-// grounded response. Credentials are read from env only — never from the client.
-export const selectChatStreamer = (config: Config): ChatStreamer => {
-  if (config.anthropicApiKey) {
-    return createClaudeChatStreamer(config.anthropicApiKey);
-  }
-  return createStubChatStreamer();
-};
+// Same selection rule for the deep-dive chat (S12): `claude -p` streaming with
+// Linear/Sentry/PostHog READ tools allowed; stub echoes a grounded response offline.
+export const selectChatStreamer = (config: Config): ChatStreamer =>
+  useClaudeCli(config) ? createClaudeChatStreamer() : createStubChatStreamer();
