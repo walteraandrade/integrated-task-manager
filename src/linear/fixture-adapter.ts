@@ -12,10 +12,43 @@ const enrich = (issue: FixtureIssue): RawLinearIssue => {
   return { ...issue, sentryLink: ref?.sentryLink, sentryIssueId: ref?.sentryIssueId };
 };
 
-export const createFixtureLinearPort = (): LinearPort => ({
-  ingest: async () => {
-    const text = await Deno.readTextFile(fixtureUrl);
-    const issues = JSON.parse(text) as readonly FixtureIssue[];
-    return issues.map(enrich);
-  },
-});
+export type RecordedComment = { readonly issueId: string; readonly body: string };
+export type RecordedStatus = { readonly issueId: string; readonly status: string };
+
+// The fixture port additionally exposes its recorded write calls so dev + tests
+// can assert what WOULD be written to Linear without touching live data. This is
+// the default when no Linear MCP creds are configured.
+export type FixtureLinearPort = LinearPort & {
+  readonly comments: () => readonly RecordedComment[];
+  readonly statuses: () => readonly RecordedStatus[];
+  readonly reset: () => void;
+};
+
+export const createFixtureLinearPort = (): FixtureLinearPort => {
+  const comments: RecordedComment[] = [];
+  const statuses: RecordedStatus[] = [];
+  let counter = 0;
+
+  return {
+    ingest: async () => {
+      const text = await Deno.readTextFile(fixtureUrl);
+      const issues = JSON.parse(text) as readonly FixtureIssue[];
+      return issues.map(enrich);
+    },
+    addComment: (issueId, body) => {
+      counter += 1;
+      comments.push({ issueId, body });
+      return Promise.resolve({ commentId: `fixture-comment-${counter}` });
+    },
+    setStatus: (issueId, status) => {
+      statuses.push({ issueId, status });
+      return Promise.resolve();
+    },
+    comments: () => comments,
+    statuses: () => statuses,
+    reset: () => {
+      comments.length = 0;
+      statuses.length = 0;
+    },
+  };
+};

@@ -54,6 +54,16 @@ type VerdictState = {
   rationale: string | null;
 };
 
+type WriteBackMarker = {
+  signalId: string;
+  linearIssueId: string;
+  verdict: string;
+  contentHash: string;
+  commentId: string | null;
+  statusWritten: string | null;
+  writtenBackAt: string;
+};
+
 type TriageItem = {
   signalId: string;
   strongKey: string;
@@ -62,6 +72,7 @@ type TriageItem = {
   issues: OverlayIssue[];
   enrichment: EnrichmentSummary | null;
   verdict: VerdictState | null;
+  writeBack: WriteBackMarker[];
 };
 
 type DigestResponse = { triageItems: TriageItem[] };
@@ -105,7 +116,7 @@ const runPropose = async (signalKey: string): Promise<VerdictState> => {
   return res.json();
 };
 
-const runConfirm = async (signalKey: string): Promise<VerdictState> => {
+const runConfirm = async (signalKey: string): Promise<VerdictState & { writeBack: unknown }> => {
   const res = await fetch(
     `/api/triage-items/${encodeURIComponent(signalKey)}/confirm`,
     { method: "POST" },
@@ -279,6 +290,13 @@ function TriageItemCard(
       {confirm.isError && <p role="alert">Confirm failed: {String(confirm.error)}</p>}
       {item.enrichment && <EnrichmentDetail enrichment={item.enrichment} />}
       {item.verdict && <VerdictPanel verdict={item.verdict} />}
+      {item.writeBack.length > 0 && (
+        <div style={{ marginTop: 6, fontSize: 12, color: "#1a7f37" }}>
+          ✓ Written back to Linear ({item.writeBack.length}{" "}
+          {item.writeBack.length === 1 ? "issue" : "issues"}) ·{" "}
+          {new Date(item.writeBack[0].writtenBackAt).toLocaleString()}
+        </div>
+      )}
     </article>
   );
 }

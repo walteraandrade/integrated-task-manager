@@ -80,19 +80,62 @@ const extractIssues = (result: unknown): readonly McpIssue[] => {
   return [];
 };
 
+const withClient = async <T>(
+  config: LinearMcpConfig,
+  fn: (client: Client) => Promise<T>,
+): Promise<T> => {
+  const client = new Client({ name: "integrated-task-manager", version: "0.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(config.url));
+  await client.connect(transport);
+  try {
+    return await fn(client);
+  } finally {
+    await client.close();
+  }
+};
+
+const extractCommentId = (result: unknown): string => {
+  const content = result as { structuredContent?: unknown; content?: unknown };
+  const structured = content.structuredContent as { id?: string; commentId?: string } | undefined;
+  const id = structured?.id ?? structured?.commentId;
+  if (typeof id === "string") return id;
+  const blocks = Array.isArray(content.content) ? content.content : [];
+  for (const block of blocks) {
+    if (block?.type === "text" && typeof block.text === "string") {
+      try {
+        const parsed = JSON.parse(block.text) as { id?: string; commentId?: string };
+        if (typeof parsed.id === "string") return parsed.id;
+        if (typeof parsed.commentId === "string") return parsed.commentId;
+      } catch {
+        // ignore non-JSON text blocks
+      }
+    }
+  }
+  return "";
+};
+
 export const createMcpLinearPort = (config: LinearMcpConfig): LinearPort => ({
-  ingest: async () => {
-    const client = new Client({ name: "integrated-task-manager", version: "0.0.0" });
-    const transport = new StreamableHTTPClientTransport(new URL(config.url));
-    await client.connect(transport);
-    try {
+  ingest: () =>
+    withClient(config, async (client) => {
       const result = await client.callTool({
         name: "list_issues",
         arguments: { query: "error stream triage" },
       });
       return extractIssues(result).map(mapIssue);
-    } finally {
-      await client.close();
-    }
-  },
+    }),
+  addComment: (issueId, body) =>
+    withClient(config, async (client) => {
+      const result = await client.callTool({
+        name: "save_comment",
+        arguments: { issueId, body },
+      });
+      return { commentId: extractCommentId(result) };
+    }),
+  setStatus: (issueId, status) =>
+    withClient(config, async (client) => {
+      await client.callTool({
+        name: "save_issue",
+        arguments: { id: issueId, state: status },
+      });
+    }),
 });

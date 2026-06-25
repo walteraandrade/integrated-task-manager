@@ -7,11 +7,13 @@ import { enrichSignal } from "../enrichment/service.ts";
 import { listEnrichments } from "../enrichment/store.ts";
 import { confirmBatch, confirmOne, proposeVerdict } from "../verdict/service.ts";
 import { listVerdicts } from "../verdict/store.ts";
+import { listMarkers, writeBackSignal } from "../writeback/writeback.ts";
 import { serveStatic } from "./static.ts";
 
 const ENRICH_RE = /^\/api\/triage-items\/([^/]+)\/enrich$/;
 const PROPOSE_RE = /^\/api\/triage-items\/([^/]+)\/propose$/;
 const CONFIRM_RE = /^\/api\/triage-items\/([^/]+)\/confirm$/;
+const WRITEBACK_RE = /^\/api\/triage-items\/([^/]+)\/writeback$/;
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {
@@ -38,6 +40,7 @@ const handleApi = async (
       ...item,
       enrichment: enrichments.get(item.signalId) ?? null,
       verdict: verdicts.get(item.signalId) ?? null,
+      writeBack: listMarkers(db, item.signalId),
     }));
     return json({ triageItems });
   }
@@ -71,7 +74,16 @@ const handleApi = async (
     const signalKey = decodeURIComponent(confirmMatch[1]);
     const verdict = confirmOne(db, signalKey);
     if (!verdict) return json({ error: "no_verdict", signalKey }, 404);
-    return json(verdict);
+    const writeBack = await writeBackSignal(db, selectLinearPort(config), signalKey);
+    return json({ ...verdict, writeBack: writeBack ?? null });
+  }
+
+  const writeBackMatch = pathname.match(WRITEBACK_RE);
+  if (writeBackMatch && req.method === "POST") {
+    const signalKey = decodeURIComponent(writeBackMatch[1]);
+    const receipt = await writeBackSignal(db, selectLinearPort(config), signalKey);
+    if (!receipt) return json({ error: "no_verdict", signalKey }, 404);
+    return json(receipt);
   }
 
   return json({ error: "not_found", path: pathname }, 404);
