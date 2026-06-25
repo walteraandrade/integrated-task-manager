@@ -72,6 +72,64 @@ Deno.test("job: failure is caught and recorded as error, never rethrown", async 
   assertEquals(status.lastError, "boom");
 });
 
+Deno.test("job: progress is reported via status while running", async () => {
+  const job = createJob();
+  const gate = deferred();
+  job.trigger(({ progress }) => {
+    progress({ enriched: 2, skipped: 1, total: 5 });
+    return gate.promise;
+  });
+  assertEquals(job.status().progress, { enriched: 2, skipped: 1, total: 5 });
+  gate.resolve();
+  await gate.promise;
+});
+
+Deno.test("job: cancel aborts the work signal and lands on cancelled", async () => {
+  const job = createJob();
+  let aborted = false;
+  const settled = deferred();
+  job.trigger(({ signal }) => {
+    return new Promise<void>((resolve) => {
+      signal.addEventListener("abort", () => {
+        aborted = true;
+        resolve();
+        settled.resolve();
+      });
+    });
+  });
+  assertEquals(job.cancel(), true);
+  await settled.promise;
+  await new Promise((r) => setTimeout(r, 0));
+  assertEquals(aborted, true);
+  assertEquals(job.status().state, "cancelled");
+  assertEquals(job.status().lastError, null);
+});
+
+Deno.test("job: cancel is a no-op when idle", () => {
+  const job = createJob();
+  assertEquals(job.cancel(), false);
+});
+
+Deno.test("job: a cancelled job can be re-triggered", async () => {
+  const job = createJob();
+  const first = deferred();
+  job.trigger(({ signal }) =>
+    new Promise<void>((resolve) =>
+      signal.addEventListener("abort", () => {
+        first.resolve();
+        resolve();
+      })
+    )
+  );
+  job.cancel();
+  await first.promise;
+  await new Promise((r) => setTimeout(r, 0));
+  assertEquals(job.status().state, "cancelled");
+
+  const { started } = job.trigger(() => Promise.resolve());
+  assertEquals(started, true);
+});
+
 Deno.test("job: a finished job can be re-triggered", async () => {
   const job = createJob();
   job.trigger(() => Promise.resolve());

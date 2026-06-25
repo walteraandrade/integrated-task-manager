@@ -11,6 +11,8 @@ export type RootCauseInput = {
     readonly resource: SentryResource;
   };
   readonly posthog?: PostHogImpact;
+  // S16: cancel an in-flight live analysis (`claude -p`) when the Pass is cancelled.
+  readonly signal?: AbortSignal;
 };
 
 export type RootCauseSummary = {

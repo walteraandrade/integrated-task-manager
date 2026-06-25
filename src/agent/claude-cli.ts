@@ -11,6 +11,9 @@ export type ClaudeJsonOptions = {
   readonly systemPrompt?: string;
   readonly timeoutMs?: number;
   readonly model?: string;
+  // S16: cancel an in-flight `claude -p` (SIGTERM the subprocess) when the Pass
+  // is cancelled. Distinct from a timeout breach — an abort throws "cancelled".
+  readonly signal?: AbortSignal;
 };
 
 export type ClaudeStreamOptions = {
@@ -98,23 +101,29 @@ export const claudeJson = async (
   prompt: string,
   options: ClaudeJsonOptions = {},
 ): Promise<unknown> => {
+  if (options.signal?.aborted) throw new Error("cancelled");
   const args = buildJsonArgs(prompt, options);
   const command = new Deno.Command("claude", { args, stdout: "piped", stderr: "piped" });
   const child = command.spawn();
   const timeout = options.timeoutMs ?? defaultTimeoutMs();
-  const timer = setTimeout(() => {
+  const kill = () => {
     try {
       child.kill("SIGTERM");
     } catch {
       // already exited
     }
-  }, timeout);
+  };
+  const timer = setTimeout(kill, timeout);
+  const onAbort = () => kill();
+  options.signal?.addEventListener("abort", onAbort);
   let output: Deno.CommandOutput;
   try {
     output = await child.output();
   } finally {
     clearTimeout(timer);
+    options.signal?.removeEventListener("abort", onAbort);
   }
+  if (options.signal?.aborted) throw new Error("cancelled");
   const stdout = new TextDecoder().decode(output.stdout);
   if (!output.success && stdout.trim().length === 0) {
     const stderr = new TextDecoder().decode(output.stderr);
@@ -138,7 +147,9 @@ export const eventToChatEvents = (event: unknown): readonly ChatEvent[] => {
     type?: string;
     subtype?: string;
     is_error?: boolean;
-    message?: { content?: readonly { type?: string; text?: string; name?: string; input?: unknown }[] };
+    message?: {
+      content?: readonly { type?: string; text?: string; name?: string; input?: unknown }[];
+    };
   };
   if (e?.type === "assistant" && Array.isArray(e.message?.content)) {
     const out: ChatEvent[] = [];

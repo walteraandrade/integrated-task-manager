@@ -111,6 +111,61 @@ Deno.test("enrich: triage-debt Signal (no Sentry) is handled without throwing", 
   assert(summary.reason && summary.reason.length > 0);
 });
 
+const countingAnalyzer = () => {
+  let calls = 0;
+  return {
+    analyzer: {
+      analyze: () => {
+        calls++;
+        return Promise.resolve({ rootCause: "rc", analyzedBy: "stub" as const });
+      },
+    },
+    calls: () => calls,
+  };
+};
+
+Deno.test("enrich: skips re-analysis when the metrics snapshot is unchanged", async () => {
+  const items = await setupItems();
+  const item = items.find((i) => i.strongKey === "sentry:4509876543")!;
+  const counter = countingAnalyzer();
+  const p: EnrichmentPorts = {
+    sentry: mockSentry,
+    posthog: mockPostHog(undefined),
+    analyzer: counter.analyzer,
+  };
+
+  const first = await enrich(item, p);
+  assertEquals(counter.calls(), 1);
+
+  const second = await enrich(item, p, first);
+  assertEquals(counter.calls(), 1);
+  assertEquals(second, first);
+});
+
+Deno.test("enrich: re-analyses when the snapshot moved (events changed)", async () => {
+  const items = await setupItems();
+  const item = items.find((i) => i.strongKey === "sentry:4509876543")!;
+  const counter = countingAnalyzer();
+  const p: EnrichmentPorts = {
+    sentry: mockSentry,
+    posthog: mockPostHog(undefined),
+    analyzer: counter.analyzer,
+  };
+  const first = await enrich(item, p);
+
+  const movedSentry: SentryPort = {
+    getIssue: (id) => mockSentry.getIssue(id).then((d) => ({ ...d, events: 999 })),
+    getResource: mockSentry.getResource,
+  };
+  const second = await enrich(
+    item,
+    { ...p, sentry: movedSentry },
+    first,
+  );
+  assertEquals(counter.calls(), 2);
+  assertEquals(second.sentry?.events, 999);
+});
+
 Deno.test("enrichment store: round-trips a summary keyed by signal", async () => {
   const db = openDb(":memory:");
   migrate(db);

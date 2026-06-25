@@ -108,8 +108,17 @@ export const handleApi = async (
   }
 
   if (pathname === "/api/pass" && req.method === "POST") {
-    const { started, status } = jobs.pass.trigger(() => runPass(db, config));
+    const { started, status } = jobs.pass.trigger(({ signal, progress }) =>
+      runPass(db, config, undefined, { signal, progress })
+    );
     return json({ status: started ? "started" : status.state, job: status }, 202);
+  }
+
+  // S16: cancel an in-flight Pass — SIGTERMs the in-flight `claude -p` and stops
+  // dispatching further Signals; the watermark is left stale (retried next run).
+  if (pathname === "/api/pass/cancel" && req.method === "POST") {
+    const cancelled = jobs.pass.cancel();
+    return json({ cancelled, job: jobs.pass.status() }, cancelled ? 202 : 409);
   }
 
   if (pathname === "/api/jobs" && req.method === "GET") {

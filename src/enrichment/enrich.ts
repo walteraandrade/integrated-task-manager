@@ -50,9 +50,26 @@ const skipped = (item: TriageItem, reason: string): EnrichmentSummary => ({
   enrichedAt: now(),
 });
 
+// S16: the metrics that decide whether a Signal's underlying data moved since
+// its last enrichment (events count, recency, fingerprint). Mirrors the Verdict
+// Engine's snapshot — kept local to avoid a cross-module cycle.
+const snapshotUnchanged = (
+  prior: EnrichmentSummary | undefined,
+  data: { events: number | null; lastSeen: string | null },
+  fingerprint: string | null,
+): boolean =>
+  !!prior &&
+  !prior.skipped &&
+  prior.sentry !== null &&
+  prior.sentry.events === data.events &&
+  prior.sentry.lastSeen === data.lastSeen &&
+  prior.sentry.fingerprint === fingerprint;
+
 export const enrich = async (
   item: TriageItem,
   ports: EnrichmentPorts,
+  prior?: EnrichmentSummary,
+  signal?: AbortSignal,
 ): Promise<EnrichmentSummary> => {
   const sentryIssueId = sentryIdFromStrongKey(item.strongKey);
   if (!sentryIssueId) {
@@ -63,6 +80,12 @@ export const enrich = async (
     ports.sentry.getIssue(sentryIssueId),
     ports.sentry.getResource(sentryIssueId),
   ]);
+
+  // Skip-unchanged: if the metrics snapshot has not moved since the last
+  // enrichment, reuse the stored summary verbatim — no `analyze` (claude -p)
+  // call. The summary (incl. its snapshot) is identical, so verdict/regression
+  // semantics are unchanged; only `enrichedAt` would differ, so keep the old one.
+  if (snapshotUnchanged(prior, data, resource.fingerprint)) return prior!;
 
   const sentry: SentryMetrics = {
     sentryIssueId,
@@ -104,6 +127,7 @@ export const enrich = async (
     issue: issueContext(item),
     sentry: { data, resource },
     posthog: posthog ?? undefined,
+    signal,
   });
 
   return {

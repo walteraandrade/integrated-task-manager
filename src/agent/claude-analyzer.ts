@@ -44,14 +44,17 @@ const buildPrompt = (input: RootCauseInput): string => {
   }
   lines.push(
     "",
-    "Give the root cause. Return ONLY strict JSON: {\"rootCause\":string}.",
+    'Give the root cause. Return ONLY strict JSON: {"rootCause":string}.',
   );
   return lines.join("\n");
 };
 
 export const createClaudeAnalyzer = (): RootCauseAnalyzer => ({
   analyze: async (input: RootCauseInput): Promise<RootCauseSummary> => {
-    const result = await claudeJson(buildPrompt(input), { systemPrompt: SYSTEM });
+    const result = await claudeJson(buildPrompt(input), {
+      systemPrompt: SYSTEM,
+      signal: input.signal,
+    });
     const rootCause = (result as { rootCause?: unknown })?.rootCause;
     return {
       rootCause: typeof rootCause === "string" ? rootCause : "",

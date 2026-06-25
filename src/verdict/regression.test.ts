@@ -125,7 +125,11 @@ Deno.test("regression: a continuously-active confirmed wontfix does NOT reopen",
     `UPDATE verdict_history SET at = '2026-05-01T00:00:00.000Z' WHERE signal_id = ?`,
   ).run(SIGNAL);
 
-  const after = reopenAsRegression(db, SIGNAL, { events: 5000, lastSeen: "2026-06-24T00:00:00.000Z", fingerprint: "fp-1" })!;
+  const after = reopenAsRegression(db, SIGNAL, {
+    events: 5000,
+    lastSeen: "2026-06-24T00:00:00.000Z",
+    fingerprint: "fp-1",
+  })!;
   assertEquals(after.status, "confirmed");
   assertEquals(after.isRegression, false);
   db.close();
@@ -181,7 +185,7 @@ const passDeps = (metrics: () => CurrentMetrics): PassDeps => ({
   ingest: () => Promise.resolve(undefined),
   enrich: (db, _c, key) => {
     if (key === SIGNAL) saveEnrichment(db, enrichmentOf(metrics()));
-    return Promise.resolve(undefined);
+    return Promise.resolve({ enriched: true, skipped: false });
   },
 });
 
@@ -253,7 +257,11 @@ Deno.test("lifecycle: an un-actioned reopened regression is NOT re-reported next
 
 Deno.test("changed: re-proposing with moved metrics sets changed; unchanged does not", () => {
   const db = setup();
-  const base: CurrentMetrics = { events: 50, lastSeen: "2026-06-01T00:00:00.000Z", fingerprint: "fp-1" };
+  const base: CurrentMetrics = {
+    events: 50,
+    lastSeen: "2026-06-01T00:00:00.000Z",
+    fingerprint: "fp-1",
+  };
   recordProposed(db, SIGNAL, { verdict: "monitor", rationale: "watch", basedOn: ["events"] }, base);
   // First proposal: no prior snapshot → not changed.
   assertEquals(getVerdict(db, SIGNAL)?.changed, false);

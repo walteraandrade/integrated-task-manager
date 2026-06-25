@@ -19,8 +19,11 @@ const setup = () => {
 // ingest → resolve → enrich → propose → change-detect sequence.
 const fixtureDeps: PassDeps = {
   ingest: (db) => runIngest(db, createFixtureLinearPort()),
-  enrich: (db, cfg, key) =>
-    import("../enrichment/service.ts").then((m) => m.enrichSignal(db, cfg, key)),
+  enrich: (db, cfg, key, signal) =>
+    import("../enrichment/service.ts").then(async (m) => {
+      const outcome = await m.enrichSignalDetailed(db, cfg, key, signal);
+      return { enriched: outcome !== undefined, skipped: outcome?.skipped ?? false };
+    }),
   propose: (db, key) => import("../verdict/service.ts").then((m) => m.proposeVerdict(db, key)),
   detectRegression: defaultPassDeps.detectRegression,
 };
@@ -39,7 +42,7 @@ Deno.test("a failed Pass does NOT advance last_pass", async () => {
   const db = setup();
   const failing: PassDeps = {
     ingest: () => Promise.reject(new Error("ingest boom")),
-    enrich: () => Promise.resolve(undefined),
+    enrich: () => Promise.resolve({ enriched: false, skipped: false }),
     propose: () => undefined,
     detectRegression: () => false,
   };
