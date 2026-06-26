@@ -1,0 +1,67 @@
+:root {
+  /* Surfaces */
+  --field: oklch(0.165 0.012 255);
+  --surface: oklch(0.205 0.013 255);
+  --surface-2: oklch(0.245 0.014 255);
+  --hairline: oklch(0.32 0.012 255);
+
+  /* Ink */
+  --ink: oklch(0.94 0.006 255);
+  --ink-muted: oklch(0.74 0.010 255);
+  --ink-faint: oklch(0.60 0.010 255);
+
+  /* Accent — signal blue: focus, primary action, needs-decision cue (≤10%) */
+  --accent: oklch(0.72 0.16 250);
+  --accent-ink: oklch(0.16 0.03 250);
+
+  /* Verdict / state */
+  --v-actionable: oklch(0.80 0.15 150);
+  --v-false-positive: oklch(0.66 0.03 255);
+  --v-stale: oklch(0.76 0.11 85);
+  --v-monitor: oklch(0.74 0.12 235);
+  --v-wontfix: oklch(0.64 0.06 310);
+  --v-needs-info: oklch(0.80 0.10 200);
+  --regression: oklch(0.68 0.20 25);
+
+  /* Type */
+  --font-mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-base: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 26px;
+
+  /* Space */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* Radius */
+  --r-sm: 3px;
+  --r-md: 5px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 120ms;
+  --dur: 180ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur: 0ms;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

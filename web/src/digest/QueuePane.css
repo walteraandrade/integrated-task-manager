@@ -1,0 +1,180 @@
+.queue-pane {
+  height: 100%;
+  overflow-y: auto;
+  background: var(--field);
+}
+
+.queue-pane__block {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.queue-pane__block-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.queue-pane__block-title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.queue-pane__block-count {
+  font-size: var(--fs-xs);
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.queue-pane__block-decide {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  color: var(--accent);
+}
+
+.queue-pane__list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.queue-pane__item {
+  display: flex;
+  align-items: stretch;
+  gap: var(--sp-1);
+  border-bottom: 1px solid var(--hairline);
+  border-left: 2px solid transparent;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.queue-pane__item:last-child {
+  border-bottom: none;
+}
+
+/* Selection bar + highlight live on the whole item, so the bar sits at the far
+   left edge and the checkbox keeps clean breathing room on both sides. */
+.queue-pane__item:has(.queue-pane__row:hover) {
+  background: var(--surface);
+}
+
+.queue-pane__item:has(.queue-pane__row--selected) {
+  background: var(--surface-2);
+  border-left-color: var(--accent);
+}
+
+.queue-pane__check {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--sp-3);
+}
+
+.queue-pane__check input {
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+
+.queue-pane__check input:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.queue-pane__row {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) 0;
+  text-align: left;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--ink);
+}
+
+.queue-pane__line1 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.queue-pane__line2 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.queue-pane__key {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+}
+
+.queue-pane__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  flex-shrink: 0;
+}
+
+.queue-pane__reason {
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+}
+
+.queue-pane__score {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-shrink: 0;
+}
+
+/* Data-driven rank bar: width = score (0–1). --score is set inline per row. */
+.queue-pane__score-bar {
+  position: relative;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.queue-pane__score-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(clamp(0, var(--score, 0), 1) * 100%);
+  background: var(--ink-faint);
+  border-radius: inherit;
+}
+
+.queue-pane__row--selected .queue-pane__score-bar::before {
+  background: var(--ink-muted);
+}
+
+.queue-pane__score-num {
+  font-size: var(--fs-xs);
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  min-width: 2.4em;
+  text-align: right;
+}

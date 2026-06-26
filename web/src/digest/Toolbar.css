@@ -1,0 +1,135 @@
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.toolbar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+
+.toolbar__row--secondary {
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.toolbar__title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+
+.toolbar__group {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.toolbar__spacer {
+  flex: 1 1 var(--sp-4);
+  min-width: var(--sp-2);
+}
+
+/* ---- Last-pass status ---- */
+.toolbar__status {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.toolbar__status-label {
+  color: var(--ink-faint);
+}
+
+.toolbar__status-value {
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.toolbar__status-sep {
+  color: var(--ink-faint);
+}
+
+/* ---- "N to decide" counter ---- */
+.toolbar__decide {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  background: var(--field);
+  white-space: nowrap;
+}
+
+.toolbar__decide--active {
+  border-color: color-mix(in oklch, var(--accent) 55%, var(--hairline));
+  background: color-mix(in oklch, var(--accent) 12%, var(--surface));
+}
+
+.toolbar__decide-count {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+.toolbar__decide--active .toolbar__decide-count {
+  color: var(--accent);
+}
+
+.toolbar__decide-label {
+  font-size: var(--fs-xs);
+  color: var(--ink-faint);
+}
+
+.toolbar__decide--active .toolbar__decide-label {
+  color: var(--ink-muted);
+}
+
+/* ---- Secondary notes / errors ---- */
+.toolbar__note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--ink-muted);
+}
+
+.toolbar__note--error {
+  color: color-mix(in oklch, var(--regression) 80%, white);
+}
+
+/* ---- Spinner ---- */
+.toolbar__spinner {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: toolbar-spin 700ms linear infinite;
+  opacity: 0.85;
+}
+
+@keyframes toolbar-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toolbar__spinner {
+    animation: none;
+    border-top-color: currentColor;
+    opacity: 0.5;
+  }
+}

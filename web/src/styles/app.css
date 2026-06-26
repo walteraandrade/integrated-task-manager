@@ -1,0 +1,269 @@
+/* ---- Reset ---- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--field);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--fs-base);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+input,
+button,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+/* ---- Scrollbars ---- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--hairline);
+  border-radius: 6px;
+  border: 2px solid var(--field);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-faint);
+}
+
+/* ---- Focus ---- */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: var(--r-sm);
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ---- Buttons ---- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-3);
+  font-size: var(--fs-sm);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--ink-faint);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn--primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--accent) 88%, white);
+  border-color: color-mix(in oklch, var(--accent) 88%, white);
+  color: var(--accent-ink);
+}
+
+.btn--ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-muted);
+}
+
+.btn--ghost:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--hairline);
+}
+
+.btn--danger {
+  color: var(--regression);
+  border-color: color-mix(in oklch, var(--regression) 45%, var(--hairline));
+}
+
+.btn--danger:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--regression) 14%, var(--surface));
+  border-color: var(--regression);
+  color: color-mix(in oklch, var(--regression) 80%, white);
+}
+
+/* ---- Chips ---- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 1px var(--sp-2);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--hairline);
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+/* Each verdict chip: dark tint of its hue as bg, the hue itself as readable text.
+   Text lightness (L >= 0.64) on the ~18% tinted dark bg clears WCAG AA. */
+.chip--actionable {
+  background: color-mix(in oklch, var(--v-actionable) 16%, var(--surface));
+  border-color: color-mix(in oklch, var(--v-actionable) 40%, var(--hairline));
+  color: var(--v-actionable);
+}
+
+.chip--false-positive {
+  background: color-mix(in oklch, var(--v-false-positive) 16%, var(--surface));
+  border-color: color-mix(in oklch, var(--v-false-positive) 40%, var(--hairline));
+  color: color-mix(in oklch, var(--v-false-positive) 88%, white);
+}
+
+.chip--stale {
+  background: color-mix(in oklch, var(--v-stale) 16%, var(--surface));
+  border-color: color-mix(in oklch, var(--v-stale) 40%, var(--hairline));
+  color: var(--v-stale);
+}
+
+.chip--monitor {
+  background: color-mix(in oklch, var(--v-monitor) 16%, var(--surface));
+  border-color: color-mix(in oklch, var(--v-monitor) 40%, var(--hairline));
+  color: var(--v-monitor);
+}
+
+.chip--wontfix {
+  background: color-mix(in oklch, var(--v-wontfix) 16%, var(--surface));
+  border-color: color-mix(in oklch, var(--v-wontfix) 40%, var(--hairline));
+  color: color-mix(in oklch, var(--v-wontfix) 90%, white);
+}
+
+.chip--needs-info {
+  background: color-mix(in oklch, var(--v-needs-info) 16%, var(--surface));
+  border-color: color-mix(in oklch, var(--v-needs-info) 40%, var(--hairline));
+  color: var(--v-needs-info);
+}
+
+.chip--regression {
+  background: color-mix(in oklch, var(--regression) 18%, var(--surface));
+  border-color: color-mix(in oklch, var(--regression) 55%, var(--hairline));
+  color: color-mix(in oklch, var(--regression) 80%, white);
+  font-weight: 600;
+}
+
+.chip--debt {
+  background: color-mix(in oklch, var(--v-stale) 12%, var(--surface));
+  border-color: color-mix(in oklch, var(--v-stale) 35%, var(--hairline));
+  color: var(--v-stale);
+}
+
+/* ---- Panel ---- */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+}
+
+/* ---- Data table ---- */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+
+.data-table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--ink-muted);
+  padding: var(--sp-1) var(--sp-3);
+  border-bottom: 1px solid var(--hairline);
+  white-space: nowrap;
+}
+
+.data-table td {
+  padding: var(--sp-1) var(--sp-3);
+  border-bottom: 1px solid var(--hairline);
+  vertical-align: top;
+}
+
+.data-table tr:last-child td {
+  border-bottom: none;
+}
+
+.data-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Keyboard hint ---- */
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--sp-1);
+  min-width: 18px;
+  justify-content: center;
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
+  border-bottom-width: 2px;
+  border-radius: var(--r-sm);
+}
+
+/* ---- Empty state ---- */
+.empty {
+  color: var(--ink-faint);
+  font-size: var(--fs-sm);
+  padding: var(--sp-3);
+}

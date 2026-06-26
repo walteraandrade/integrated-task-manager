@@ -1,0 +1,66 @@
+.verdict-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+}
+
+/* Confirmed: settled/calm. Plain hairline, no accent. */
+.verdict-panel--confirmed {
+  background: color-mix(in oklch, var(--surface) 92%, var(--field));
+}
+
+.verdict-panel__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.verdict-panel__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+
+.verdict-panel__glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  font-size: var(--fs-sm);
+  line-height: 1;
+}
+
+/* Proposed = needs your decision: accent glyph is the legitimate needs-decision cue. */
+.verdict-panel--proposed .verdict-panel__glyph {
+  color: var(--accent);
+}
+
+/* Confirmed = settled/done: calm semantic green, off the brand-accent budget. */
+.verdict-panel--confirmed .verdict-panel__glyph {
+  color: var(--v-actionable);
+}
+
+.verdict-panel__verdict {
+  text-transform: lowercase;
+}
+
+.verdict-panel__time {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.verdict-panel__rationale {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--ink-muted);
+}

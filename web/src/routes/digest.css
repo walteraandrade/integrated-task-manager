@@ -1,0 +1,133 @@
+.digest {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  height: 100vh;
+  max-height: 100vh;
+  overflow: hidden;
+  background: var(--field);
+}
+
+/* ---- Sub-bar: view tabs + keyboard hints ---- */
+.digest__subbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--hairline);
+  background: var(--field);
+  min-height: 0;
+  flex-wrap: wrap;
+}
+
+.digest__views {
+  display: flex;
+  gap: var(--sp-1);
+}
+
+.digest__view-tab--active {
+  background: var(--surface-2);
+  color: var(--ink);
+  border-color: var(--hairline);
+}
+
+.digest__hints {
+  display: flex;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.digest__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-xs);
+  color: var(--ink-faint);
+}
+
+.digest__subbar-errors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  width: 100%;
+  font-size: var(--fs-sm);
+  color: color-mix(in oklch, var(--regression) 80%, white);
+}
+
+/* ---- Body: list-detail split ---- */
+.digest__body {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) 1fr;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.digest__queue {
+  border-right: 1px solid var(--hairline);
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+  background: var(--field);
+}
+
+.digest__detail {
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* ---- Tasks view ---- */
+.digest__tasks {
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+  padding: var(--sp-4);
+}
+
+/* ---- Confirm undo toast ---- */
+.digest__undo {
+  position: fixed;
+  left: 50%;
+  bottom: var(--sp-6);
+  transform: translateX(-50%);
+  z-index: 50; /* toast tier — the only fixed overlay in this view */
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+  overflow: hidden;
+}
+
+.digest__undo-text {
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* Countdown rail — duration matches CONFIRM_UNDO_MS in digest.tsx. */
+.digest__undo-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  animation: digest-undo-countdown 5000ms linear forwards;
+}
+
+@keyframes digest-undo-countdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .digest__undo-bar {
+    animation: none;
+    transform: scaleX(1);
+  }
+}
