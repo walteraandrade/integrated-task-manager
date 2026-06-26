@@ -59,3 +59,7 @@ adapter (default) so dev + tests never touch live services.
 Slices S00–S12 implemented and tested (137 unit tests). The weak-match heuristic
 (S09) ships as a **conservative documented default pending human review** —
 see `docs/weak-match-heuristic.md`.
+
+## License
+
+MIT © Walter Andrade — see [LICENSE](LICENSE).
