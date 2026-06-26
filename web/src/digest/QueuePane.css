@@ -178,3 +178,21 @@
   min-width: 2.4em;
   text-align: right;
 }
+
+/* Touch: the batch checkbox and its hit area are too small for a finger at the
+   desktop density; widen the column and scale the control up. */
+@media (pointer: coarse), (hover: none) {
+  .queue-pane__row {
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .queue-pane__check {
+    padding: 0 var(--sp-4);
+  }
+
+  .queue-pane__check input {
+    width: 20px;
+    height: 20px;
+  }
+}

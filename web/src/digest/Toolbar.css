@@ -29,6 +29,7 @@
 .toolbar__group {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--sp-2);
 }
 
@@ -131,5 +132,28 @@
     animation: none;
     border-top-color: currentColor;
     opacity: 0.5;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .toolbar {
+    padding: var(--sp-2) var(--sp-3);
+  }
+
+  /* The spacer's job is to push the decide-counter/batch group to the right on
+     a single wide row; once the row wraps it just adds dead vertical space. */
+  .toolbar__spacer {
+    display: none;
+  }
+
+  /* Batch confirm is the primary mobile action — give it the full row instead
+     of letting the wide label overflow the viewport. */
+  .toolbar__group--batch {
+    width: 100%;
+  }
+
+  .toolbar__group--batch .btn {
+    flex: 1 1 auto;
+    justify-content: center;
   }
 }

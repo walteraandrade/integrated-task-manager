@@ -267,3 +267,20 @@ a:hover {
   font-size: var(--fs-sm);
   padding: var(--sp-3);
 }
+
+/* ---- Touch adaptation ----
+   On coarse pointers the dense desktop targets are too small to hit reliably.
+   Buttons get a 44px floor; form controls jump to 16px so iOS Safari doesn't
+   zoom the viewport on focus. Fine-pointer (mouse) density is untouched. */
+@media (pointer: coarse), (hover: none) {
+  .btn {
+    min-height: 44px;
+    padding: var(--sp-2) var(--sp-3);
+  }
+
+  input,
+  textarea,
+  select {
+    font-size: var(--fs-lg);
+  }
+}

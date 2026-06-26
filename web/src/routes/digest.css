@@ -71,10 +71,20 @@
 }
 
 .digest__detail {
-  overflow-y: auto;
-  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   min-width: 0;
+}
+
+/* Stacked-nav "back to queue" — only the narrow single-column layout shows it
+   (desktop keeps both panes visible, so there's nothing to go back from). */
+.digest__back {
+  display: none;
+  flex: 0 0 auto;
+  align-self: flex-start;
+  gap: var(--sp-1);
+  margin: var(--sp-2) var(--sp-2) 0;
 }
 
 /* ---- Tasks view ---- */
@@ -129,5 +139,64 @@
   .digest__undo-bar {
     animation: none;
     transform: scaleX(1);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Responsive: below 768px the master-detail split can't hold two usable panes
+   side by side, so it becomes stacked navigation — the queue is the home view,
+   tapping a Signal swaps to a full-width detail with a back affordance. The
+   keyboard flow (j/k/e/p/c…) stays wired throughout; touch just gets a visible
+   path to the same actions that live in the Actions panel.
+   --------------------------------------------------------------------------- */
+@media (max-width: 767.98px) {
+  .digest__body {
+    grid-template-columns: 1fr;
+  }
+
+  .digest__queue {
+    border-right: none;
+  }
+
+  .digest__body[data-pane="queue"] .digest__detail {
+    display: none;
+  }
+
+  .digest__body[data-pane="detail"] .digest__queue {
+    display: none;
+  }
+
+  .digest__back {
+    display: inline-flex;
+  }
+
+  /* No room for the hint row in the stacked layout; the keys stay bound. */
+  .digest__hints {
+    display: none;
+  }
+
+  /* Full-bleed toast, thumb-reachable, clear of the home indicator. */
+  .digest__undo {
+    left: var(--sp-3);
+    right: var(--sp-3);
+    bottom: max(var(--sp-3), env(safe-area-inset-bottom));
+    transform: none;
+    flex-wrap: wrap;
+  }
+
+  .digest__undo-text {
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+}
+
+/* Wide touch tablets (≥768px so the split layout is still on, but no keyboard):
+   drop the keyboard hints there too. Gated on a confirmed-touch query rather
+   than hover alone so a desktop browser that under-reports pointer capability
+   never loses the hints — they're the core discoverability of the key-driven
+   flow. The keys themselves stay bound regardless. */
+@media (min-width: 768px) and (hover: none) and (pointer: coarse) {
+  .digest__hints {
+    display: none;
   }
 }

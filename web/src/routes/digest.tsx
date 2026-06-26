@@ -342,7 +342,7 @@ export function DigestRoute() {
           </div>
         )
         : (
-          <div className="digest__body">
+          <div className="digest__body" data-pane={selectedKey ? "detail" : "queue"}>
             <aside className="digest__queue">
               {digest.isLoading && <p className="empty">Loading digest…</p>}
               {digest.isError && (
@@ -365,6 +365,15 @@ export function DigestRoute() {
               )}
             </aside>
             <main className="digest__detail">
+              {selectedItem && (
+                <button
+                  type="button"
+                  className="btn btn--ghost digest__back"
+                  onClick={() => setSelectedKey(null)}
+                >
+                  <span aria-hidden="true">‹</span> Queue
+                </button>
+              )}
               <DetailPane
                 item={selectedItem}
                 onConfirm={(k) => scheduleConfirm([k])}
